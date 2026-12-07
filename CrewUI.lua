@@ -1,5 +1,5 @@
--- The Crew tab: a list of members on the left; the picked member's gear, 3D model
--- and professions on the right.
+-- The Crew page: a searchable list of members on the left; the picked member's 3D
+-- model and gear in the middle; who they are and their professions on the right.
 local ADDON, ns = ...
 
 local CrewUI = {}
@@ -7,11 +7,14 @@ ns.CrewUI = CrewUI
 
 local Skin = ns.Skin
 
-local LIST_W = 132
-local NAME_H = 22
-local NUM_NAMES = 17
-local SLOT = 30
-local SLOT_GAP = 2
+local LIST_W = 200  -- the member list
+local SIDE_W = 230  -- the cards on the right
+local NAME_H = 24
+local SLOT = 44
+local SLOT_GAP = 4
+local PAD = 14      -- inside the gear card
+local PROF_H = 34
+local MAX_PROFS = 8
 
 -- Paper-doll order: left column, right column, weapons along the bottom.
 local LEFT_SLOTS = { 1, 2, 3, 15, 5, 4, 19, 9 }
@@ -22,14 +25,24 @@ local SLOT_NAMES = {
     [8] = "Feet", [9] = "Wrist", [10] = "Hands", [11] = "Finger", [12] = "Finger", [13] = "Trinket",
     [14] = "Trinket", [15] = "Back", [16] = "Main Hand", [17] = "Off Hand", [18] = "Ranged", [19] = "Tabard",
 }
+-- What the game calls each slot, which is how to ask it for the slot's empty picture.
+local SLOT_ART = {
+    [1] = "HeadSlot", [2] = "NeckSlot", [3] = "ShoulderSlot", [4] = "ShirtSlot", [5] = "ChestSlot",
+    [6] = "WaistSlot", [7] = "LegsSlot", [8] = "FeetSlot", [9] = "WristSlot", [10] = "HandsSlot",
+    [11] = "Finger0Slot", [12] = "Finger1Slot", [13] = "Trinket0Slot", [14] = "Trinket1Slot",
+    [15] = "BackSlot", [16] = "MainHandSlot", [17] = "SecondaryHandSlot", [18] = "RangedSlot",
+    [19] = "TabardSlot",
+}
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local DRESS_ORDER = { 4, 5, 19, 7, 8, 9, 10, 6, 3, 15, 1, 16, 17, 18 }
 
 local view
-local names = {}
+local roster           -- the member list
+local shownCards = {}  -- the cards in it, after the search
+local online = {}      -- [name] = true for members online with Fish Tales right now
 local slots = {}
-local list = {}
-local offset = 0
+local profRows = {}
+local search = ""
 local selected -- name of the picked member
 local scene    -- the ModelScene the model stands in (Blizzard's dressing room scene)
 local model    -- the actor in it currently showing someone
@@ -212,64 +225,169 @@ local function ClassName(class)
     return class:sub(1, 1) .. class:sub(2):lower()
 end
 
-local function FillDetail(card, name)
-    view.who:SetText("|c" .. ns.ClassHex(card.class) .. name .. "|r")
-    local bits = {}
-    if (card.level or 0) > 0 then bits[#bits + 1] = "Level " .. card.level end
-    bits[#bits + 1] = RaceName(card.race)
-    bits[#bits + 1] = ClassName(card.class)
-    local line = table.concat(bits, " ")
-    if name ~= ns.player.name and card.seen then line = line .. "  -  updated " .. ns.Feed.Ago(card.seen) end
-    view.what:SetText(line)
+-- The picture the character window shows in an empty slot.
+local emptyArt = {}
+local function EmptyArt(slot)
+    if emptyArt[slot] == nil then
+        local texture
+        if GetInventorySlotInfo and SLOT_ART[slot] then
+            local ok, _, art = pcall(GetInventorySlotInfo, SLOT_ART[slot])
+            if ok and art and not ns.IsSecret(art) then texture = art end
+        end
+        emptyArt[slot] = texture or EMPTY_SLOT
+    end
+    return emptyArt[slot]
+end
 
+-- An item's quality (2 uncommon, 3 rare...), or nil while the game hasn't loaded it.
+local function Quality(item)
+    local byID = C_Item and C_Item.GetItemQualityByID
+    if byID then
+        local ok, quality = pcall(byID, item)
+        if ok and not ns.IsSecret(quality) and type(quality) == "number" then return quality end
+    end
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if getInfo then
+        local ok, _, _, quality = pcall(getInfo, item)
+        if ok and not ns.IsSecret(quality) and type(quality) == "number" then return quality end
+    end
+    return nil
+end
+
+-- Each slot's icon, with the item's quality colour around it as in the character window.
+local function FillGear(card)
     for slot, button in pairs(slots) do
         local item = card.gear and card.gear[slot]
         button.item = item
-        local icon
         if item then
+            local icon
             local itemID = tonumber(item:match("^item:(%d+)"))
             local getIcon = C_Item and C_Item.GetItemIconByID
             if itemID and getIcon then
                 local ok, result = pcall(getIcon, itemID)
                 if ok then icon = result end
             end
-            icon = icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+            button.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+            button.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+            button.icon:SetAlpha(1)
+            local quality = Quality(item)
+            local color = quality and quality > 1 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+            if color then
+                button.edge:SetColorTexture(color.r, color.g, color.b, 1)
+            else
+                button.edge:SetColorTexture(0.38, 0.38, 0.38, 1)
+            end
+        else
+            button.icon:SetTexture(EmptyArt(slot))
+            button.icon:SetTexCoord(0, 1, 0, 1)
+            button.icon:SetAlpha(0.45)
+            button.edge:SetColorTexture(0.22, 0.22, 0.22, 1)
         end
-        button.icon:SetTexture(icon or EMPTY_SLOT)
-        button.icon:SetAlpha(item and 1 or 0.35)
+    end
+end
+
+local function NewProfRow(index)
+    local card = view.profCard
+    local row = CreateFrame("Frame", nil, card)
+    row:SetHeight(PROF_H)
+    row:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -(34 + (index - 1) * PROF_H))
+    row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -(34 + (index - 1) * PROF_H))
+    local icon = row:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(16, 16)
+    icon:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.icon = icon
+    local value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    value:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -2)
+    row.value = value
+    local name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    name:SetPoint("TOPLEFT", row, "TOPLEFT", 22, -2)
+    name:SetPoint("RIGHT", value, "LEFT", -6, 0)
+    name:SetJustifyH("LEFT")
+    name:SetWordWrap(false)
+    row.name = name
+    local bar = Skin.Bar(row, 7)
+    bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -20)
+    bar:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -20)
+    row.bar = bar
+    return row
+end
+
+local function FillProfs(card)
+    local profs = card.profs or {}
+    local shown = math.min(#profs, MAX_PROFS)
+    for i = 1, shown do
+        local row = profRows[i]
+        if not row then
+            row = NewProfRow(i)
+            profRows[i] = row
+        end
+        local prof = profs[i]
+        row.icon:SetTexture(prof.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        row.name:SetText(prof.name)
+        row.value:SetText("|cffffd100" .. (prof.skill or 0) .. "|r / " .. (prof.max or 0))
+        row.bar:Fill(prof.skill, prof.max)
+        row:Show()
+    end
+    for i = shown + 1, #profRows do profRows[i]:Hide() end
+    view.noProfs:SetShown(shown == 0)
+    view.profCard:SetHeight(shown > 0 and (34 + shown * PROF_H + 6) or 62)
+end
+
+local function FillDetail(card, name)
+    view.who:SetText("|c" .. ns.ClassHex(card.class) .. name .. "|r")
+    local bits = {}
+    if (card.level or 0) > 0 then bits[#bits + 1] = "Level " .. card.level end
+    bits[#bits + 1] = RaceName(card.race)
+    bits[#bits + 1] = ClassName(card.class)
+    view.what:SetText(table.concat(bits, " "))
+
+    if name == ns.player.name then
+        view.seen:SetText("This is you")
+    elseif online[name] then
+        view.seen:SetText("|cff40e659Online now|r")
+    elseif card.seen then
+        view.seen:SetText("Card updated " .. ns.Feed.Ago(card.seen))
+    else
+        view.seen:SetText("")
     end
 
-    local lines = {}
-    for _, prof in ipairs(card.profs or {}) do
-        lines[#lines + 1] = prof.name .. " |cffffd100" .. prof.skill .. "|r/" .. prof.max
-    end
-    view.profs:SetText(#lines > 0 and table.concat(lines, "    ") or "No professions shared yet")
+    FillGear(card)
+    FillProfs(card)
     Dress(card, name)
 end
 
+local function Matches(card, needle)
+    if not needle then return true end
+    if card.name:lower():find(needle, 1, true) then return true end
+    local class = ClassName(card.class)
+    if class and class:lower():find(needle, 1, true) then return true end
+    for _, prof in ipairs(card.profs or {}) do
+        if type(prof.name) == "string" and prof.name:lower():find(needle, 1, true) then return true end
+    end
+    return false
+end
+
 function CrewUI.Refresh()
-    if not view or not view:IsShown() then return end
-    list = ns.Crew.List()
+    if not view or not view:IsVisible() then return end
+    local all = ns.Crew.List()
+
+    wipe(online)
+    online[ns.player.name] = true
+    for _, peer in ipairs(ns.Comms.Peers()) do online[peer.name] = true end
 
     local found = false
-    for _, card in ipairs(list) do found = found or card.name == selected end
-    if not found then selected = list[1] and list[1].name or nil end
+    for _, card in ipairs(all) do found = found or card.name == selected end
+    if not found then selected = all[1] and all[1].name or nil end
 
-    local maxOffset = math.max(0, #list - NUM_NAMES)
-    if offset > maxOffset then offset = maxOffset end
-    if offset < 0 then offset = 0 end
-    for i = 1, NUM_NAMES do
-        local row, card = names[i], list[i + offset]
-        row.card = card
-        if card then
-            row.text:SetText("|c" .. ns.ClassHex(card.class) .. card.name .. "|r")
-            row.level:SetText((card.level or 0) > 0 and card.level or "")
-            row.pick:SetShown(card.name == selected)
-            row:Show()
-        else
-            row:Hide()
-        end
+    wipe(shownCards)
+    local needle = search ~= "" and search:lower() or nil
+    for _, card in ipairs(all) do
+        if Matches(card, needle) then shownCards[#shownCards + 1] = card end
     end
+    roster:SetEmptyText(#all > 0 and "Nobody matches." or "")
+    roster:SetItems(shownCards)
+    view.count:SetText(#all == 1 and "1 card" or (#all .. " cards"))
 
     local card = selected and ns.Crew.Get(selected)
     view.detail:SetShown(card ~= nil)
@@ -284,14 +402,22 @@ end
 local function NewSlot(parent, slot)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(SLOT, SLOT)
-    local back = button:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints()
-    back:SetColorTexture(0, 0, 0, 0.45)
+    local edge = button:CreateTexture(nil, "BACKGROUND")
+    edge:SetAllPoints()
+    edge:SetColorTexture(0.22, 0.22, 0.22, 1)
+    button.edge = edge
+    local back = button:CreateTexture(nil, "BORDER")
+    back:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
+    back:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+    back:SetColorTexture(0.04, 0.04, 0.05, 1)
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    icon:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
+    icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
     button.icon = icon
+    local glow = button:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints()
+    glow:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    glow:SetBlendMode("ADD")
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local shown = false
@@ -318,101 +444,123 @@ local function NewSlot(parent, slot)
     return button
 end
 
-local function NewName(parent, index)
+-- A member in the list: a dot (green while they're online with Fish Tales), their
+-- name in their class colour, and their level.
+local function NewName(parent)
     local row = CreateFrame("Button", nil, parent)
-    row:SetHeight(NAME_H)
-    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(index - 1) * NAME_H)
-    row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -(index - 1) * NAME_H)
-    local hover = row:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    hover:SetColorTexture(0.31, 0.76, 0.97, 0.10)
+    Skin.RowHighlight(row)
     local pick = row:CreateTexture(nil, "BACKGROUND")
     pick:SetAllPoints()
-    pick:SetColorTexture(0.72, 0.58, 0.34, 0.22)
+    pick:SetColorTexture(1, 0.82, 0, 0.16)
     row.pick = pick
+    local dot = row:CreateTexture(nil, "ARTWORK")
+    dot:SetSize(6, 6)
+    dot:SetPoint("LEFT", row, "LEFT", 7, 0)
+    row.dot = dot
     local level = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    level:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+    level:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     row.level = level
     local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    text:SetPoint("LEFT", row, "LEFT", 5, 0)
+    text:SetPoint("LEFT", row, "LEFT", 20, 0)
     text:SetPoint("RIGHT", level, "LEFT", -4, 0)
     text:SetJustifyH("LEFT")
     text:SetWordWrap(false)
     row.text = text
     row:SetScript("OnClick", function(self)
-        if self.card then
-            selected = self.card.name
-            CrewUI.Refresh()
-        end
+        if not self.card or self.card.name == selected then return end
+        Skin.Sound()
+        selected = self.card.name
+        CrewUI.Refresh()
     end)
     return row
 end
 
--- `parent` is the main window; the view fills it below `top` and above `bottom`.
-function CrewUI.Build(parent, top, pad)
+local function FillName(row, card)
+    row.card = card
+    row.text:SetText("|c" .. ns.ClassHex(card.class) .. card.name .. "|r")
+    row.level:SetText((card.level or 0) > 0 and card.level or "")
+    row.pick:SetShown(card.name == selected)
+    if online[card.name] then
+        row.dot:SetColorTexture(0.25, 0.90, 0.35, 1)
+    else
+        row.dot:SetColorTexture(0.32, 0.32, 0.32, 1)
+    end
+end
+
+-- `parent` is the window's content area; the page fills it.
+function CrewUI.Build(parent)
     view = CreateFrame("Frame", nil, parent)
-    view:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, top)
-    view:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -pad, pad)
+    view:SetAllPoints(parent)
     view:Hide()
 
-    -- Member list
-    local roster = CreateFrame("Frame", nil, view)
-    roster:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
-    roster:SetSize(LIST_W, NUM_NAMES * NAME_H)
-    roster:EnableMouseWheel(true)
-    roster:SetScript("OnMouseWheel", function(_, delta)
-        offset = offset - delta * 3
+    local tabs = Skin.PageTabs(view)
+    tabs:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
+    tabs:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
+    tabs:SetTabs({ { key = "manifest", label = "Manifest" } })
+
+    local count = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    count:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
+    view.count = count
+
+    -- Member list, under a search box.
+    local box = Skin.Search(view, LIST_W - 8, function(text)
+        text = text:match("^%s*(.-)%s*$") or ""
+        if text == search then return end
+        search = text
+        roster.offset = 0
         CrewUI.Refresh()
-    end)
-    local rosterBack = roster:CreateTexture(nil, "BACKGROUND")
-    rosterBack:SetAllPoints()
-    rosterBack:SetColorTexture(0, 0, 0, 0.25)
-    for i = 1, NUM_NAMES do names[i] = NewName(roster, i) end
+    end, "Search crew")
+    box:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 6, -10)
 
-    local empty = view:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    empty:SetPoint("CENTER", view, "CENTER", LIST_W / 2, 0)
-    empty:SetWidth(220)
-    empty:SetText("No crew cards yet.\n\nCards arrive from guildmates running Fish Tales 0.3 while you are both online.")
-    view.empty = empty
+    local rosterCard = Skin.Card(view)
+    rosterCard:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -38)
+    rosterCard:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", 0, 0)
+    rosterCard:SetWidth(LIST_W)
+    roster = Skin.List(rosterCard, NAME_H, NewName, FillName)
+    roster:SetPoint("TOPLEFT", rosterCard, "TOPLEFT", 4, -5)
+    roster:SetPoint("BOTTOMRIGHT", rosterCard, "BOTTOMRIGHT", -3, 5)
 
-    -- Detail
+    -- Everything about the picked member sits in `detail`.
     local detail = CreateFrame("Frame", nil, view)
-    detail:SetPoint("TOPLEFT", roster, "TOPRIGHT", 10, 0)
-    detail:SetSize(360, 420) -- its size in the first look, until this page is rebuilt for the wide window
+    detail:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", LIST_W + 10, -8)
+    detail:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
     view.detail = detail
 
-    local who = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    who:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, 0)
-    view.who = who
-    local what = detail:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    what:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -3)
-    view.what = what
+    local empty = view:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    empty:SetPoint("CENTER", detail, "CENTER", 0, 20)
+    empty:SetWidth(320)
+    empty:SetText("No crew cards yet.\n\nCards arrive from guildmates running Fish Tales while you are both online.")
+    view.empty = empty
 
-    local dollTop = -38
+    -- Gear and model.
+    local doll = Skin.Card(detail)
+    doll:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, 0)
+    doll:SetPoint("BOTTOMRIGHT", detail, "BOTTOMRIGHT", -(SIDE_W + 10), 0)
+
     for i, slot in ipairs(LEFT_SLOTS) do
-        NewSlot(detail, slot):SetPoint("TOPLEFT", detail, "TOPLEFT", 0, dollTop - (i - 1) * (SLOT + SLOT_GAP))
+        NewSlot(doll, slot):SetPoint("TOPLEFT", doll, "TOPLEFT", PAD, -PAD - (i - 1) * (SLOT + SLOT_GAP))
     end
     for i, slot in ipairs(RIGHT_SLOTS) do
-        NewSlot(detail, slot):SetPoint("TOPRIGHT", detail, "TOPRIGHT", 0, dollTop - (i - 1) * (SLOT + SLOT_GAP))
+        NewSlot(doll, slot):SetPoint("TOPRIGHT", doll, "TOPRIGHT", -PAD, -PAD - (i - 1) * (SLOT + SLOT_GAP))
     end
     local dollH = #LEFT_SLOTS * (SLOT + SLOT_GAP) - SLOT_GAP
     local weapons = {}
     for i, slot in ipairs(BOTTOM_SLOTS) do
-        weapons[i] = NewSlot(detail, slot)
+        weapons[i] = NewSlot(doll, slot)
     end
-    weapons[2]:SetPoint("TOP", detail, "TOP", 0, dollTop - dollH - 6)
-    weapons[1]:SetPoint("RIGHT", weapons[2], "LEFT", -SLOT_GAP - 2, 0)
-    weapons[3]:SetPoint("LEFT", weapons[2], "RIGHT", SLOT_GAP + 2, 0)
+    weapons[2]:SetPoint("TOP", doll, "TOP", 0, -PAD - dollH - 10)
+    weapons[1]:SetPoint("RIGHT", weapons[2], "LEFT", -SLOT_GAP, 0)
+    weapons[3]:SetPoint("LEFT", weapons[2], "RIGHT", SLOT_GAP, 0)
 
-    -- The model sits between the two columns, in the same kind of scene as the
+    -- The model stands between the two columns, in the same kind of scene as the
     -- dressing room: left-drag turns, the wheel zooms, right-drag pans, and hovering
     -- shows the dressing room's buttons (zoom, turn, reset view). Its actors can be
     -- drawn as another race (SetModelByUnit's customRaceID).
-    local ok, frame = pcall(CreateFrame, "ModelScene", nil, detail, "PanningModelSceneMixinTemplate")
+    local ok, frame = pcall(CreateFrame, "ModelScene", nil, doll, "PanningModelSceneMixinTemplate")
     if ok and frame and frame.TransitionToModelSceneID and frame.GetPlayerActor then
         scene = frame
-        scene:SetPoint("TOPLEFT", detail, "TOPLEFT", SLOT + 6, dollTop)
-        scene:SetPoint("BOTTOMRIGHT", detail, "TOPRIGHT", -(SLOT + 6), dollTop - dollH)
+        scene:SetPoint("TOPLEFT", doll, "TOPLEFT", PAD + SLOT + 8, -PAD)
+        scene:SetPoint("BOTTOMRIGHT", doll, "TOPRIGHT", -(PAD + SLOT + 8), -PAD - dollH)
         scene.normalIntensity, scene.highlightIntensity = 0.75, 1.2 -- as the dressing room
         local okControls, controls = pcall(CreateFrame, "Frame", nil, scene, "ModelSceneControlFrameTemplate")
         if okControls and controls then
@@ -422,25 +570,50 @@ function CrewUI.Build(parent, top, pad)
         end
     end
 
-    local modelNote = detail:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    modelNote:SetPoint("TOP", detail, "TOP", 0, dollTop - dollH / 2 + 30)
-    modelNote:SetWidth(170)
+    local modelNote = doll:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    modelNote:SetPoint("TOP", doll, "TOP", 0, -PAD - dollH / 2 + 30)
+    modelNote:SetWidth(220)
     modelNote:Hide()
     view.modelNote = modelNote
 
     -- One short line under the weapon slots, clear of the model.
-    local modelHint = detail:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    modelHint:SetPoint("TOP", detail, "TOP", 0, dollTop - dollH - SLOT - 12)
+    local modelHint = doll:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    modelHint:SetPoint("TOP", weapons[2], "BOTTOM", 0, -8)
     modelHint:SetWordWrap(false)
     modelHint:Hide()
     view.modelHint = modelHint
 
-    local profs = detail:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    profs:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, dollTop - dollH - SLOT - 30)
-    profs:SetPoint("RIGHT", detail, "RIGHT", 0, 0)
-    profs:SetJustifyH("LEFT")
-    profs:SetWordWrap(true)
-    view.profs = profs
+    -- Who they are.
+    local idCard = Skin.Card(detail)
+    idCard:SetPoint("TOPLEFT", doll, "TOPRIGHT", 10, 0)
+    idCard:SetPoint("TOPRIGHT", detail, "TOPRIGHT", 0, 0)
+    idCard:SetHeight(84)
+    local who = idCard:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    who:SetPoint("TOPLEFT", idCard, "TOPLEFT", 12, -13)
+    who:SetPoint("RIGHT", idCard, "RIGHT", -12, 0)
+    who:SetJustifyH("LEFT")
+    who:SetWordWrap(false)
+    view.who = who
+    local what = idCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    what:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -6)
+    view.what = what
+    local seen = idCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    seen:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -6)
+    view.seen = seen
+
+    -- Their professions, each with a bar.
+    local profCard = Skin.Card(detail)
+    profCard:SetPoint("TOPLEFT", idCard, "BOTTOMLEFT", 0, -10)
+    profCard:SetPoint("TOPRIGHT", idCard, "BOTTOMRIGHT", 0, -10)
+    profCard:SetHeight(62)
+    view.profCard = profCard
+    local profTitle = profCard:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    profTitle:SetPoint("TOPLEFT", profCard, "TOPLEFT", 12, -12)
+    profTitle:SetText("Professions")
+    local noProfs = profCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    noProfs:SetPoint("TOPLEFT", profTitle, "BOTTOMLEFT", 0, -8)
+    noProfs:SetText("None shared yet")
+    view.noProfs = noProfs
 
     view:SetScript("OnShow", function()
         ns.Crew.Share(false) -- your own card is always current when you look
@@ -454,3 +627,10 @@ function CrewUI.Build(parent, top, pad)
 end
 
 ns.Crew.OnChange(function() CrewUI.Refresh() end)
+ns.Comms.OnPeersChanged(function() CrewUI.Refresh() end)
+-- An item the game had to fetch has arrived: its quality colour can be drawn now.
+ns.On("GET_ITEM_INFO_RECEIVED", function()
+    if not view or not view:IsVisible() or not selected then return end
+    local card = ns.Crew.Get(selected)
+    if card then FillGear(card) end
+end)

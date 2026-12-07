@@ -418,6 +418,25 @@ function Skin.Search(parent, width, onChange, hint)
     return box
 end
 
+-- A progress bar. bar:Fill(value, max) sets how full it is.
+function Skin.Bar(parent, height)
+    local bar = CreateFrame("StatusBar", nil, parent)
+    bar:SetHeight(height or 8)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetStatusBarColor(0.90, 0.70, 0.15)
+    bar:SetMinMaxValues(0, 1)
+    local back = bar:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(0, 0, 0, 0.55)
+    function bar:Fill(value, max)
+        if type(max) ~= "number" or max <= 0 then max = 1 end
+        if type(value) ~= "number" then value = 0 end
+        self:SetMinMaxValues(0, max)
+        self:SetValue(math.min(value, max))
+    end
+    return bar
+end
+
 -- An icon with a one-pixel edge. holder:SetIcon(file) sets the picture and
 -- holder:SetEdge(r, g, b) colours the edge (an item's quality, say; black if left out).
 function Skin.Icon(parent, size)
@@ -449,7 +468,9 @@ end
 -- list:SetItems(items, toTop) hands it what to show; list:Refresh() redraws after the
 -- items change in place; list:SetEmptyText(text) is shown when there is nothing.
 -- The mouse wheel and the bar on the right scroll it. Rows are `rowHeight` tall unless
--- heightOf(item) is given, for lists that mix headings with rows.
+-- heightOf(item) is given, for lists that mix headings with rows. Set
+-- list.isHeading(item) and a heading is never left as the last thing on screen with
+-- its rows out of sight below.
 function Skin.List(parent, rowHeight, newRow, fillRow, heightOf)
     local list = CreateFrame("Frame", nil, parent)
     list.items, list.rows, list.offset, list.wheel = {}, {}, 0, 3
@@ -520,6 +541,10 @@ function Skin.List(parent, rowHeight, newRow, fillRow, heightOf)
             fillRow(row, item, index)
             row:Show()
             y = y + rowH
+        end
+        local last = self.offset + shown
+        if shown > 1 and last < count and self.isHeading and self.isHeading(items[last]) then
+            shown = shown - 1
         end
         for i = shown + 1, #self.rows do self.rows[i]:Hide() end
 

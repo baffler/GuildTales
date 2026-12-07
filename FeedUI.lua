@@ -460,6 +460,7 @@ function FeedUI.Build(parent)
     list = Skin.List(card, ROW_H, NewSlot, FillSlot, ItemHeight)
     list:SetPoint("TOPLEFT", card, "TOPLEFT", 5, -5)
     list:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -5, 5)
+    list.isHeading = function(item) return item.header ~= nil end
 
     view:SetScript("OnShow", function()
         list.offset = 0
