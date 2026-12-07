@@ -173,14 +173,15 @@ The companion app itself is a separate project (see below). This is the addon's 
   - A member's sheet stands in for a crew card when there is none, or when Blizzard says the member has played since their card was last heard. Their own card wins whenever it is at least as new, and yours always does.
   - Spec comes from the sheet either way (the game's own API has no spec on Forever).
   - [ ] In game: does the game load `FishTales_Data` (tick "Fish Tales Data" in the addon list), and do the API's race numbers match the game's, so the profile model draws the right race?
-  - [ ] Item level (`ilvl`) is read by nothing yet; known recipes (`recipes`) wait for 0.8.
+  - Known recipes (`recipes`, with `recipeNames`) are read and shared: see the crafting directory under 0.8.
+  - Item level (`ilvl`) is left out on purpose: the companion's format notes say the API rarely gives it for Forever, and not reliably.
 - [x] **Per-character sheets with revisions** (`Companion.lua`), for the companion's data: each member's sheet is kept as one line of text with a revision (when that picture was first fetched) and a hash. A later sync that finds the same gear, level and professions is the same sheet, so it keeps its revision and is not sent again. Crew cards, trophy counts and recipes don't use this yet.
 - [x] **Relay to the guild** (`Relay.lua`; five new message kinds, `D N I W Y`, which older versions ignore). Nothing is sent that wasn't asked for:
   - A trusted member says in one message how many sheets they hold and a hash of all of them (40 to 70 seconds after logging in, and 20 to 40 seconds after anyone else does).
   - A member to whom that is news asks for the list (18 characters per sheet), then for exactly the sheets that are missing or newer. Sheets arrive in pieces of 200 bytes at about one message a second, behind tales and crew cards.
   - It all goes to the whole guild, so one answer serves everyone missing the same thing, and a member who hears someone else ask doesn't ask again. A list that held nothing new is remembered and never asked about again.
   - A lost piece is asked for again (three more times at most); a sheet that arrives whole and fails its checks is not.
-  - Run against the real data file through the mock: 36 members took 115 messages (23 KB) and 190 seconds for a member who had nothing; the next login cost one message.
+  - Run against the real data file through the mock: 36 members took 115 messages (23 KB) and 190 seconds for a member who had nothing; the next login cost one message. With known recipes and their names (0.8) the same file takes 271 messages (55 KB) and 360 seconds.
 - [x] **Trust:** sheets are taken only from ranks the guild chooses: `FT companion: N` in the guild info (0 switches sharing off), the officer ranks without that line. The sender's rank is looked up on the roster, as for moderation. A trusted member who received the sheets serves them too. A shared sheet is marked "shared by Name", never replaces a member's own crew card, is hidden if whoever shared it is blocked, and is refused when it is for someone off the roster, on the private line, or dated ahead of the receiver's clock. A member who leaves the guild loses their sheet.
 - [ ] **Cards for offline members** through the same exchange (so a member's own crew card reaches guildmates who were offline when it was sent). Not built: only the companion's sheets travel this way so far.
 - [ ] **To check in game:**
@@ -193,9 +194,15 @@ The companion app itself is a separate project (see below). This is the addon's 
 
 ## 0.8 "Company Store"
 
-- [ ] **Crafting directory ("The Cannery"):** search for an item or recipe and see who can make it, crafters online first, with a whisper button.
-  - Each addon shares its own character's recipes. Idea: one bit per recipe against the game's own recipe list, so a profession fits in one or two messages. Probe first: can recipes be read without opening the profession window?
-  - Members without the addon show skill level only, unless the companion finds that the API lists known recipes per character (not confirmed for Forever).
+- [x] **Crafting directory** (`Crafts.lua`, `CraftUI.lua`; the Crafting tab, `/ft crafting`, `/ft crafting fishing`). Built, passes the mock and the real data file (12 professions, 690 recipes), not yet seen in game.
+  - **Professions** on the left with how many members have each. Picking one ranks its members by skill, highest first, with places (ties share one), a bar and "292 / 300". "All professions" shows who is highest in each.
+  - **Recipes** on the right for the picked profession (or all): who can make each, online first; a click offers a whisper to any of them. The search box matches a recipe's name or a member's name (shift-click a member to fill it in).
+  - Skill comes from the member's own crew card or the companion's sheet, whichever is higher. Recipes come from the companion's sheets only.
+  - **How recipes travel:** a member's known recipes ride inside their sheet (`profession:ids`, the ids in order as base-36 steps), so they share its revision and trust rules. The API's recipe ids are its own, not the game's spell ids, so their names come along too, as lists of 250 neighbouring ids (`#0`, `#1` ...) that pass through the relay like a sheet. A recipe whose name hasn't arrived shows as "Recipe 123".
+  - [ ] In game: the page at 100% and 130% (do long recipe names and two crafters fit a row?), the whisper menu, and the ranking against what members say their skill is.
+  - [ ] Each addon shares its own character's recipes, for guilds where nobody runs the app and for recipes learned since the last sync. Idea: one bit per recipe against the game's own recipe list, so a profession fits in one or two messages. Probe first: can recipes be read without opening the profession window? The game's ids would also have to be matched to the API's.
+  - [ ] Search by the item a recipe makes, and a reagent list. The companion doesn't fetch either yet; whether the API gives them for Forever is to be checked there.
+  - [ ] Jump from a profession on the roster's tooltip or the profile window to its ranking here.
 - [ ] **Item tooltips:** "Can craft: Name, Name" on any item a guildmate can make, online first, a few names at most. On a recipe: who already knows it. Guarded so it does nothing in fights.
 - [ ] **Craft requests:** a board where members post what they need and crafters pick it up.
 - [ ] **Guild goals:** a shared target such as "500 fish this week", with a progress bar and a tale when it's reached.

@@ -121,7 +121,7 @@ after a `/reload`:
 New-Item -ItemType Junction -Path "F:\Games\World of Warcraft\_forever_\Interface\AddOns\FishTales" -Target "C:\Users\mattm\Documents\GitHub\FishTales"
 ```
 
-New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 added `Moderation.lua` and `Icons.lua`; 0.5 adds `FeedUI.lua`; 0.6 adds `Members.lua`, `RosterUI.lua`, `ProfileUI.lua`, `MemberMenu.lua`, `Lookout.lua`, `Companion.lua` and `Relay.lua`, and drops `CrewUI.lua`) need a full game restart, not just
+New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 added `Moderation.lua` and `Icons.lua`; 0.5 adds `FeedUI.lua`; 0.6 adds `Members.lua`, `RosterUI.lua`, `ProfileUI.lua`, `MemberMenu.lua`, `Lookout.lua`, `Companion.lua` and `Relay.lua`, and drops `CrewUI.lua`; the crafting directory adds `Crafts.lua` and `CraftUI.lua`) need a full game restart, not just
 a `/reload`.
 
 ## Moderation (0.4.1)
@@ -154,6 +154,7 @@ tales and the crew online, and its **Open Fish Tales** button opens the full win
 | --- | --- |
 | `/ft` | Open or close the Daily Catch |
 | `/ft roster`, `/ft trophies`, `/ft settings` | Open that page (`/ft crew` still opens the roster) |
+| `/ft crafting` | Open the Crafting page; `/ft crafting fishing` opens it on one profession (the start of the name is enough) |
 | `/ft profile Name` | Open a guildmate's profile window (your own without a name) |
 | `/ft away` | Show the "While you were away" summary again after closing it |
 | `/ft companion` | Say whether the companion app's data was found, how many sheets are held and who shared them, and who may share |
@@ -232,10 +233,29 @@ marked "shared by Name" and never replaces a member's own crew card.
 
 Nothing is sent that wasn't asked for. A trusted member says in one message what they
 hold; a guildmate missing some of it asks for exactly those sheets, and they arrive at
-about one message a second. For a guild of 36 that is about 115 messages over three
-minutes the first time, and one message per login after that until someone's gear,
-level or professions change. `/ft companion` says what was loaded, what is held and who
-shared it.
+about one message a second. For a guild of 36, known recipes and their names included,
+that is about 270 messages over six minutes the first time, and one message per login
+after that until someone's gear, level, professions or recipes change. `/ft companion`
+says what was loaded, what is held and who shared it.
+
+The **Crafting** page (built for 0.8) is the guild's professions in three columns:
+
+- **Professions** on the left, each with how many members have it. Click one, say
+  Fishing, and the page is about that profession; "All professions" goes back.
+- **Who has it** in the middle, highest skill first, with their place, a bar and the
+  skill ("292 / 300"). Members level on skill share a place, and your own line is
+  marked. Click a member for their profile, right-click for the member menu,
+  shift-click to list what they can make. With all professions shown, this column
+  names whoever is highest in each.
+- **Recipes** on the right: what the guild knows in that profession and who can make
+  each, members who are online first. Click a recipe to whisper one of them. The
+  search box finds a recipe by its name, or everything a guildmate knows by theirs.
+
+Skill comes from a member's own crew card or from the companion's sheet, whichever
+says more, so the ranking covers members without the addon once someone runs the app.
+Known recipes come from the companion's sheets only: the game can't read another
+character's recipes, and the addon doesn't share its own yet. Without the app's data
+the page still ranks members who have the addon, with no recipes.
 
 When you log in (also in progress for 0.6), one toast sums up what changed in the guild
 since you last played: who levelled, joined, left, changed rank or came back after a
@@ -263,8 +283,10 @@ Drag the window by its title bar; Escape closes it.
 | `Comms.lua` | Guild sync: wire format, send queue, catch-up, validation of what arrives |
 | `Trackers.lua` | Detects your own loot, levels, profession milestones, Legacy challenges |
 | `Crew.lua` | Crew cards: reads your character, shares the card, stores others'; your characters and your main |
-| `Companion.lua` | Reads and checks the companion app's data (the `FishTales_Data` addon folder) and keeps one sheet per member, its own or shared |
+| `Companion.lua` | Reads and checks the companion app's data (the `FishTales_Data` addon folder) and keeps one sheet per member, its own or shared, with their known recipes, and the recipes' names |
 | `Relay.lua` | Passes those sheets between guildmates: who is trusted, what is offered, asked for and sent |
+| `Crafts.lua` | The crafting directory's data: each profession's members by skill, each recipe's crafters |
+| `CraftUI.lua` | The Crafting page: professions, who is highest in each, recipes and who can make them |
 | `RosterUI.lua` | The Roster page: the guild card, filters and the list of every member |
 | `ProfileUI.lua` | The profile window: a member's gear, 3D model, professions, trophies and latest tales |
 | `MemberMenu.lua` | The right-click menu for a member, the copy box, and the entries added to the game's own menus |
@@ -295,7 +317,8 @@ Drag the window by its title bar; Escape closes it.
    "While you were away" and alts under their main (in progress: all built, being tried in game)
 7. **0.7 Harbour Master** - data from the companion app, shared with the guild (reading
    and sharing are built and being tried in game; cards for offline members are not)
-8. **0.8 Company Store** - crafting directory, item tooltips, guild goals, fishing extras
+8. **0.8 Company Store** - crafting directory (the Crafting page is built and being tried
+   in game), item tooltips, guild goals, fishing extras
 
 A companion app (a Windows tray app that pulls guild data from Blizzard's web API) is
 being built as its own project, `FishTalesCompanion`.

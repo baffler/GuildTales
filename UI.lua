@@ -1,6 +1,6 @@
 -- The Fish Tales window: the frame, its header and the tabs along the bottom. Each
--- page builds itself into the window's content area (FeedUI, RosterUI, TrophyUI and
--- SettingsUI).
+-- page builds itself into the window's content area (FeedUI, RosterUI, CraftUI,
+-- TrophyUI and SettingsUI).
 local ADDON, ns = ...
 
 local UI = {}
@@ -18,9 +18,10 @@ local COG = "Interface\\Buttons\\UI-OptionsButton"
 local TABS = {
     { key = "feed", label = "Daily Catch" },
     { key = "roster", label = "Roster" },
+    { key = "crafting", label = "Crafting" },
     { key = "trophies", label = "Trophies" },
 }
-local TITLES = { feed = "Daily Catch", roster = "Roster", trophies = "Trophies", settings = "Settings" }
+local TITLES = { feed = "Daily Catch", roster = "Roster", crafting = "Crafting", trophies = "Trophies", settings = "Settings" }
 
 local frame
 local currentView = "feed"
@@ -128,6 +129,7 @@ local function Build()
     frame.views = {
         feed = ns.FeedUI.Build(body),
         roster = ns.RosterUI.Build(body),
+        crafting = ns.CraftUI.Build(body),
         trophies = ns.TrophyUI.Build(body, 0, 0),
         settings = ns.SettingsUI.Build(body, 0, 0),
     }
@@ -146,9 +148,11 @@ function UI.ApplyScale()
     ns.ProfileUI.ApplyScale() -- the profile window is the same size as this one
 end
 
--- "feed", "roster", "trophies" or "settings". ("crew" was the roster's name until 0.6.)
+-- "feed", "roster", "crafting", "trophies" or "settings". ("crew" was the roster's name
+-- until 0.6.)
 function UI.SetView(name)
     if name == "crew" then name = "roster" end
+    if name == "craft" then name = "crafting" end
     if not frame or not frame.views[name] then return end
     currentView = name
     if name ~= "settings" then lastPage = name end
@@ -157,6 +161,7 @@ function UI.SetView(name)
     if name == "settings" then frame.cog:LockHighlight() else frame.cog:UnlockHighlight() end
     UI.Refresh()
     if name == "roster" then ns.RosterUI.Refresh() end
+    if name == "crafting" then ns.CraftUI.Refresh() end
     if name == "trophies" then ns.TrophyUI.Refresh() end
     if name == "settings" then ns.SettingsUI.Refresh() end
 end

@@ -20,12 +20,14 @@ Members.lua
 Moderation.lua
 Lookout.lua
 Relay.lua
+Crafts.lua
 Skin.lua
 Toast.lua
 FeedUI.lua
 ProfileUI.lua
 MemberMenu.lua
 RosterUI.lua
+CraftUI.lua
 GuildTab.lua
 TrophyUI.lua
 SettingsUI.lua

@@ -218,6 +218,7 @@ local function Help()
     ns.Print("version " .. ns.VERSION .. " - commands:")
     ns.Print("  /ft - open or close the Daily Catch")
     ns.Print("  /ft roster, /ft trophies, /ft settings - open that page")
+    ns.Print("  /ft crafting - who has which profession and recipe (/ft crafting fishing opens one)")
     ns.Print("  /ft profile Name - open a member's profile (your own if you leave the name out)")
     ns.Print("  /ft scale 130 - window size in percent (80 to 200)")
     ns.Print("  /ft chat - turn chat alerts on or off")
@@ -248,6 +249,12 @@ SlashCmdList["FISHTALES"] = function(input)
     elseif cmd == "roster" or cmd == "crew" or cmd == "trophies" or cmd == "settings" then
         ns.UI.Show()
         ns.UI.SetView(cmd) -- "crew" still opens the roster, which replaced it
+    elseif cmd == "crafting" or cmd == "craft" or cmd == "crafts" then
+        ns.UI.Show()
+        ns.UI.SetView("crafting")
+        if rest ~= "" and not ns.CraftUI.Pick(rest) then
+            ns.Print("Nobody in the guild has a profession called \"" .. rest .. "\".")
+        end
     elseif cmd == "profile" then
         -- Names keep their capitals, so take the words from the input as typed.
         local name = (input or ""):match("^%s*%S+%s+(.-)%s*$")
