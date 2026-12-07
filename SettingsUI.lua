@@ -64,7 +64,7 @@ local function Percent(value)
     return math.floor((value or 1) * 100 + 0.5)
 end
 
--- Sets a size setting from anywhere (the /ft scale command uses this).
+-- Sets a size setting from anywhere (the /gt scale command uses this).
 function SettingsUI.SetScale(key, value)
     ns.settings[key] = Clamp(value)
     Apply()
@@ -199,16 +199,16 @@ function SettingsUI.Build(parent)
 
     local version = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     version:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
-    version:SetText("Fish Tales " .. ns.VERSION .. "  -  /ft help lists every command")
+    version:SetText("Guild Tales " .. ns.VERSION .. "  -  /gt help lists every command")
 
     -- General: how the window looks and what its pages show.
     local general = NewPage("general")
     local sizes = NewGroup(general, nil, "Size", 2)
-    AddSize(sizes, "Window", "Scales the whole Fish Tales window", "scale")
+    AddSize(sizes, "Window", "Scales the whole Guild Tales window", "scale")
     AddSize(sizes, "Toasts", "Scales the popups for guildmates' tales", "toastScale")
 
     local button = NewGroup(general, sizes, "Minimap and tooltips", 2)
-    AddToggle(button, "Minimap button", "Without it, open the window with /ft", "minimap")
+    AddToggle(button, "Minimap button", "Without it, open the window with /gt", "minimap")
     AddToggle(button, "Item tooltips", "Say which guildmates can make an item, or already know a recipe", "craftTips")
 
     -- Alerts: what interrupts you, and how.
@@ -271,7 +271,7 @@ function SettingsUI.Build(parent)
     Skin.Tip(main, "My main", function()
         local names = {}
         for _, c in ipairs(ns.Crew.MyCharacters()) do names[#names + 1] = c.name end
-        return "Click to pick the next of your characters. Picking one tells guildmates with Fish Tales which characters in this guild are yours.\n\n"
+        return "Click to pick the next of your characters. Picking one tells guildmates with Guild Tales which characters in this guild are yours.\n\n"
             .. (#names > 0 and ("Yours so far: " .. table.concat(names, ", ") .. ".") or "None of your characters is in a guild yet.")
             .. " A character joins the list the first time it logs in with this version, and guildmates see it grouped once the main has logged in after that."
     end, "ANCHOR_TOP")

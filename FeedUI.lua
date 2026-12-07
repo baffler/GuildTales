@@ -2,7 +2,7 @@
 -- week, and the tales themselves, newest first under a heading for each day. Its Feed
 -- tab lists what members did; its Guild tab lists news about the guild (joins, leaves,
 -- promotions, returns) in the same rows. The tale
--- rows are shared with the Fish Tales tab on the Guild & Communities window. After a
+-- rows are shared with the Guild Tales tab on the Guild & Communities window. After a
 -- login where the roster had changed, a "While you were away" panel sits above the
 -- list until it is closed (Lookout.lua gathers what goes in it).
 local ADDON, ns = ...
@@ -88,9 +88,9 @@ local function AskRemove(tale)
         return
     end
     if officer then
-        if not StaticPopupDialogs.FISHTALES_MOD_REMOVE_TALE then
-            StaticPopupDialogs.FISHTALES_MOD_REMOVE_TALE = {
-                text = "Remove this tale for the whole guild?\n\n%s\n\nEveryone's Fish Tales drops it and won't take it back. The moderation log (/ft mod log) records that you did it.",
+        if not StaticPopupDialogs.GUILDTALES_MOD_REMOVE_TALE then
+            StaticPopupDialogs.GUILDTALES_MOD_REMOVE_TALE = {
+                text = "Remove this tale for the whole guild?\n\n%s\n\nEveryone's Guild Tales drops it and won't take it back. The moderation log (/gt mod log) records that you did it.",
                 button1 = "Remove for everyone",
                 button2 = CANCEL or "Cancel",
                 OnAccept = function(_, t) ns.Mod.RemoveTale(t) end,
@@ -99,11 +99,11 @@ local function AskRemove(tale)
                 hideOnEscape = true,
             }
         end
-        StaticPopup_Show("FISHTALES_MOD_REMOVE_TALE", ns.Feed.Line(tale), nil, tale)
+        StaticPopup_Show("GUILDTALES_MOD_REMOVE_TALE", ns.Feed.Line(tale), nil, tale)
         return
     end
-    if not StaticPopupDialogs.FISHTALES_REMOVE_TALE then
-        StaticPopupDialogs.FISHTALES_REMOVE_TALE = {
+    if not StaticPopupDialogs.GUILDTALES_REMOVE_TALE then
+        StaticPopupDialogs.GUILDTALES_REMOVE_TALE = {
             text = "Remove this tale from your Daily Catch?\n\n%s\n\nIt won't come back when you sync. Guildmates keep their own copy.",
             button1 = YES or "Yes",
             button2 = NO or "No",
@@ -113,7 +113,7 @@ local function AskRemove(tale)
             hideOnEscape = true,
         }
     end
-    StaticPopup_Show("FISHTALES_REMOVE_TALE", ns.Feed.Line(tale), nil, tale.id)
+    StaticPopup_Show("GUILDTALES_REMOVE_TALE", ns.Feed.Line(tale), nil, tale.id)
 end
 
 -- Shift-click a loot tale to put the item link in an open chat box.
@@ -428,7 +428,7 @@ local function BuildAway(strip)
         ns.Lookout.DismissAway()
     end)
     close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -6)
-    Skin.Tip(close, "Close", "/ft away brings it back, for a day.", "ANCHOR_BOTTOMLEFT")
+    Skin.Tip(close, "Close", "/gt away brings it back, for a day.", "ANCHOR_BOTTOMLEFT")
 
     panel.lines = {}
     for i = 1, AWAY_LINES do
@@ -465,12 +465,12 @@ function FeedUI.Refresh()
         if tales == 0 and search ~= "" then
             list:SetEmptyText("Nothing matches.")
         else
-            list:SetEmptyText("No guild news yet.\n\nWhen someone joins or leaves the guild, is promoted, or comes back after a month or more away, it shows up here. Fish Tales reads this from the guild roster, so it covers every member, with or without the addon.")
+            list:SetEmptyText("No guild news yet.\n\nWhen someone joins or leaves the guild, is promoted, or comes back after a month or more away, it shows up here. Guild Tales reads this from the guild roster, so it covers every member, with or without the addon.")
         end
     elseif tales == 0 and (search ~= "" or filterKind) then
         list:SetEmptyText("No tales match.")
     else
-        list:SetEmptyText("No tales yet. Cast a line!\n\nWhen you or a guildmate running Fish Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
+        list:SetEmptyText("No tales yet. Cast a line!\n\nWhen you or a guildmate running Guild Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
     end
     list:SetItems(items)
     FillStats()

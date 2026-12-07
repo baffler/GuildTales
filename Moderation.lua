@@ -7,8 +7,8 @@
 --
 -- Who is an officer: the top OFFICER_RANKS ranks (Guild Master is rank 0). A line in
 -- the guild info text changes that, since only trusted ranks can edit the info text:
---   FT officers: 3          the top three ranks
---   FT block: Name, Name    these members are blocked, no officer online needed
+--   GT officers: 3          the top three ranks
+--   GT block: Name, Name    these members are blocked, no officer online needed
 --
 -- Wire format (see Comms.lua for the basics):
 --   1  M  msgId  actionId  action  target  by  ageSeconds  detail
@@ -354,7 +354,7 @@ end
 
 local function Status()
     ns.Print("moderation: the top " .. Mod.OfficerRanks() .. " guild ranks are officers"
-        .. (ns.Members.OfficerRanks() and " (set in the guild info text)." or " (add 'FT officers: 3' to the guild info text to change it)."))
+        .. (ns.Members.OfficerRanks() and " (set in the guild info text)." or " (add 'GT officers: 3' to the guild info text to change it)."))
     ns.Print("you " .. (Mod.IsOfficer() and "are" or "are not") .. " an officer.")
     local blocked = {}
     local s = State()
@@ -366,13 +366,13 @@ local function Status()
     for _, name in ipairs(ns.Members.InfoBlocks()) do blocked[#blocked + 1] = name .. " (info text)" end
     table.sort(blocked)
     ns.Print("blocked: " .. (#blocked > 0 and table.concat(blocked, ", ") or "nobody") .. ".")
-    ns.Print("  /ft mod wipe Name - remove everything from a member, for everyone")
-    ns.Print("  /ft mod block Name, /ft mod unblock Name - ignore a member, or stop ignoring them")
-    ns.Print("  /ft mod log - what officers have removed")
+    ns.Print("  /gt mod wipe Name - remove everything from a member, for everyone")
+    ns.Print("  /gt mod block Name, /gt mod unblock Name - ignore a member, or stop ignoring them")
+    ns.Print("  /gt mod log - what officers have removed")
     ns.Print("  right-click a tale - remove it for everyone")
 end
 
--- `/ft mod ...`, with `rest` in its original capitals.
+-- `/gt mod ...`, with `rest` in its original capitals.
 function Mod.Command(rest)
     local verb, arg = (rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
     verb = verb:lower()
@@ -391,7 +391,7 @@ function Mod.Command(rest)
     end
     if verb ~= "wipe" and verb ~= "block" and verb ~= "unblock" then return Status() end
     if arg == "" then
-        ns.Print("use /ft mod " .. verb .. " Name.")
+        ns.Print("use /gt mod " .. verb .. " Name.")
         return
     end
     local name = Mod.ResolveName(arg)
@@ -415,7 +415,7 @@ function Mod.Command(rest)
         if not Mod.IsBlocked(name) then
             ns.Print(name .. " isn't blocked.")
         elseif ns.Members.InfoBlocked(name) then
-            ns.Print(name .. " is blocked in the guild info text; take them out of the 'FT block:' line there.")
+            ns.Print(name .. " is blocked in the guild info text; take them out of the 'GT block:' line there.")
         elseif Take("u", name, "") then
             ns.Print(name .. " is no longer blocked.")
         end

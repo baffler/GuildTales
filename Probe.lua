@@ -1,11 +1,11 @@
--- /ft probe: checks which game features this client really has and shows the result
+-- /gt probe: checks which game features this client really has and shows the result
 -- in a box you can copy from. Nothing here changes anything; it only looks.
 local ADDON, ns = ...
 
 local Probe = {}
 ns.Probe = Probe
 
--- Functions Fish Tales uses now, then ones planned features would need.
+-- Functions Guild Tales uses now, then ones planned features would need.
 local FUNCTIONS = {
     "C_ChatInfo.SendAddonMessage", "C_ChatInfo.RegisterAddonMessagePrefix", "C_ChatInfo.InChatMessagingLockdown",
     "issecretvalue", "canaccessvalue", "Ambiguate", "C_Timer.After", "C_Timer.NewTicker",
@@ -22,7 +22,7 @@ local FUNCTIONS = {
     "C_GuildInfo.GuildControlGetRankFlags", "GuildControlGetRankFlags", "GuildControlGetNumRanks",
     "GuildControlGetRankName", "C_GuildInfo.GetGuildRankOrder", "C_GuildInfo.MemberExistsByName",
     "StaticPopup_Show", "MenuUtil.CreateContextMenu", "EasyMenu", "UIDropDownMenu_Initialize",
-    -- The icon browser (/ft icons).
+    -- The icon browser (/gt icons).
     "GetMacroIcons", "GetMacroItemIcons", "GetLooseMacroIcons", "GetLooseMacroItemIcons",
     "GetFileIDFromPath", "C_Spell.GetSpellInfo", "C_Item.GetItemInfoInstant",
     -- 0.6, the roster of everyone: roster details, the crest, menus, whispers and invites.
@@ -66,15 +66,15 @@ end
 -- Keeps the last report in the saved data, so it can be read from the WTF folder
 -- after a /reload or logout without copying it out of the game.
 local function Save(key, text)
-    if type(FishTalesDB) ~= "table" then return end
-    FishTalesDB.probeReports = FishTalesDB.probeReports or {}
-    FishTalesDB.probeReports[key] = { at = time and time() or 0, text = text }
+    if type(GuildTalesDB) ~= "table" then return end
+    GuildTalesDB.probeReports = GuildTalesDB.probeReports or {}
+    GuildTalesDB.probeReports[key] = { at = time and time() or 0, text = text }
     -- Earlier runs are kept too, so a second probe (say, inside a dungeon) doesn't
     -- replace the first before anyone has read it.
-    local history = FishTalesDB.probeReports.history
+    local history = GuildTalesDB.probeReports.history
     if type(history) ~= "table" then
         history = {}
-        FishTalesDB.probeReports.history = history
+        GuildTalesDB.probeReports.history = history
     end
     history[#history + 1] = { at = time and time() or 0, text = text }
     while #history > KEEP_REPORTS do table.remove(history, 1) end
@@ -82,7 +82,7 @@ end
 
 local function ShowReport(text)
     if not window then
-        window = CreateFrame("Frame", "FishTalesProbeFrame", UIParent)
+        window = CreateFrame("Frame", "GuildTalesProbeFrame", UIParent)
         window:SetSize(520, 420)
         window:SetPoint("CENTER")
         window:SetFrameStrata("DIALOG")
@@ -93,7 +93,7 @@ local function ShowReport(text)
 
         local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         title:SetPoint("TOPLEFT", 12, -10)
-        title:SetText("Fish Tales probe - press Ctrl+C to copy, Escape to close")
+        title:SetText("Guild Tales probe - press Ctrl+C to copy, Escape to close")
 
         local scroll = CreateFrame("ScrollFrame", nil, window)
         scroll:SetPoint("TOPLEFT", 12, -32)
@@ -114,7 +114,7 @@ local function ShowReport(text)
         box:SetScript("OnEscapePressed", function() window:Hide() end)
         scroll:SetScrollChild(box)
         window.box = box
-        tinsert(UISpecialFrames, "FishTalesProbeFrame")
+        tinsert(UISpecialFrames, "GuildTalesProbeFrame")
     end
     window.box:SetText(text)
     window:Show()
@@ -127,7 +127,7 @@ function Probe.Run()
     local function add(line) out[#out + 1] = line end
     local missing = 0
 
-    add("Fish Tales " .. ns.VERSION .. " probe")
+    add("Guild Tales " .. ns.VERSION .. " probe")
     if GetBuildInfo then
         local version, build, _, interface = GetBuildInfo()
         add("client " .. Safe(version) .. " build " .. Safe(build) .. " interface " .. Safe(interface))
@@ -304,7 +304,7 @@ function Probe.Run()
         if okInfo then add("  my rank: " .. Safe(rankName) .. " (index " .. Safe(rankIndex) .. ")  guild " .. Safe(gName)) end
     end
     if ns.Mod then
-        add("  Fish Tales officer: " .. tostring(ns.Mod.IsOfficer()) .. " (top " .. ns.Mod.OfficerRanks() .. " ranks count)")
+        add("  Guild Tales officer: " .. tostring(ns.Mod.IsOfficer()) .. " (top " .. ns.Mod.OfficerRanks() .. " ranks count)")
     end
     Call("IsGuildLeader", "IsGuildLeader")
     Call("CanGuildRemove", "CanGuildRemove")
@@ -412,7 +412,7 @@ function Probe.Run()
     end
     if ns.Members then
         local d = ns.Members.Debug()
-        add("  Fish Tales reads: " .. d.full .. " full, " .. d.partial .. " partial, " .. d.secret .. " hiding values, "
+        add("  Guild Tales reads: " .. d.full .. " full, " .. d.partial .. " partial, " .. d.secret .. " hiding values, "
             .. d.empty .. " empty; last one " .. Safe(d.last) .. " (" .. Safe(d.named) .. " of " .. Safe(d.total) .. " rows)")
         add("  roster events " .. d.events .. ", requests " .. d.requests .. ", first full read "
             .. (d.firstFullAfter and (d.firstFullAfter .. " seconds after login") or "not yet"))
@@ -508,7 +508,7 @@ function Probe.Run()
 end
 
 ---------------------------------------------------------------------------
--- /ft probe models: actually try to draw a race other than yours, wearing your gear,
+-- /gt probe models: actually try to draw a race other than yours, wearing your gear,
 -- by every route this client might have, and report what each route really loaded.
 -- Each panel is labelled; the report says which model file each one ended up with.
 ---------------------------------------------------------------------------
@@ -556,13 +556,13 @@ function Probe.Models()
     local sex01 = (mySex == 3) and 1 or 0
     local item, itemSlot = SampleItem()
 
-    add("Fish Tales " .. ns.VERSION .. " model probe")
+    add("Guild Tales " .. ns.VERSION .. " model probe")
     if GetBuildInfo then add("client " .. Safe((GetBuildInfo())) .. " build " .. Safe(select(2, GetBuildInfo()))) end
     add("my race " .. Safe(myRace) .. " sex " .. Safe(mySex) .. "  trying race " .. otherRace .. " sex " .. sex01)
     add("item tried on: " .. (item and (itemSlot .. " " .. (item:match("|H([^|]+)|h") or "?")) or "none equipped"))
 
     if not modelWindow then
-        modelWindow = CreateFrame("Frame", "FishTalesModelProbeFrame", UIParent)
+        modelWindow = CreateFrame("Frame", "GuildTalesModelProbeFrame", UIParent)
         modelWindow:SetSize(1132, 330)
         modelWindow:SetPoint("CENTER")
         modelWindow:SetFrameStrata("DIALOG")
@@ -572,8 +572,8 @@ function Probe.Models()
         bg:SetColorTexture(0.03, 0.06, 0.09, 0.97)
         local title = modelWindow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         title:SetPoint("TOPLEFT", 12, -10)
-        title:SetText("Fish Tales model probe - Escape to close")
-        tinsert(UISpecialFrames, "FishTalesModelProbeFrame")
+        title:SetText("Guild Tales model probe - Escape to close")
+        tinsert(UISpecialFrames, "GuildTalesModelProbeFrame")
     end
     if modelWindow.panels then
         for _, p in ipairs(modelWindow.panels) do p:Hide() end
@@ -744,4 +744,371 @@ function Probe.Models()
         end
         ns.Print("model probe done. /reload afterwards so the report is saved to disk.")
     end)
+end
+
+---------------------------------------------------------------------------
+-- /gt probe recipes: what the client will say about this character's recipes, for
+-- sharing them with the guild (0.8). The questions:
+--   can they be read when the profession window was never opened this session?
+--   what tells a known recipe from one still to learn?
+--   can a client name a recipe from a profession its character doesn't have?
+--   do the game's recipe numbers and names line up with Blizzard's site (the
+--     companion's data), so both sources can sit in one directory?
+-- Run it straight after starting the game, before opening a profession window, then
+-- again after opening one.
+---------------------------------------------------------------------------
+
+-- Events to do with professions, counted from the moment the addon loads.
+local RECIPE_EVENTS = {
+    "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGING",
+    "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_UPDATE", "NEW_RECIPE_LEARNED", "CRAFT_SHOW", "CRAFT_UPDATE",
+    "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE",
+}
+local RECIPE_FUNCTIONS = {
+    "C_TradeSkillUI.IsTradeSkillReady", "C_TradeSkillUI.GetAllRecipeIDs", "C_TradeSkillUI.GetRecipeInfo",
+    "C_TradeSkillUI.GetTradeSkillLineForRecipe", "C_TradeSkillUI.GetBaseProfessionInfo",
+    "C_TradeSkillUI.GetChildProfessionInfo", "C_TradeSkillUI.GetProfessionInfoBySkillLineID",
+    "C_TradeSkillUI.GetAllProfessionTradeSkillLines", "C_TradeSkillUI.GetTradeSkillLine",
+    "C_TradeSkillUI.OpenTradeSkill", "C_TradeSkillUI.GetRecipeItemLink", "C_TradeSkillUI.GetRecipeOutputItemData",
+    "C_TradeSkillUI.GetRecipeSchematic", "C_TradeSkillUI.IsRecipeProfessionLearned",
+    "C_Spell.GetSpellName", "C_Spell.GetSpellInfo", "GetSpellInfo", "IsPlayerSpell", "IsSpellKnown",
+    "IsSpellKnownOrOverridesKnown", "C_SpellBook.IsSpellKnown", "C_SpellBook.IsSpellInSpellBook",
+    "GetNumTradeSkills", "GetTradeSkillInfo", "GetTradeSkillLine", "GetTradeSkillRecipeLink",
+    "GetNumCrafts", "GetCraftInfo", "GetNumSkillLines", "GetSkillLineInfo",
+    "C_Item.GetItemNameByID", "C_Item.GetItemInfoInstant",
+}
+-- One early recipe from each profession (its spell number in the original game), to
+-- see what this client says about a profession the character may not have.
+local KNOWN_RECIPES = {
+    { 2657, "Smelt Copper (Mining)" }, { 3275, "Linen Bandage (First Aid)" }, { 2538, "Charred Wolf Meat (Cooking)" },
+    { 2149, "Handstitched Leather Boots (Leatherworking)" }, { 2963, "Bolt of Linen Cloth (Tailoring)" },
+    { 2660, "Rough Sharpening Stone (Blacksmithing)" }, { 3918, "Rough Blasting Powder (Engineering)" },
+    { 2329, "Elixir of Lion's Strength (Alchemy)" }, { 7421, "Runed Copper Rod (Enchanting)" },
+}
+local KNOWN_CHECKS = { "IsPlayerSpell", "IsSpellKnown", "IsSpellKnownOrOverridesKnown", "C_SpellBook.IsSpellKnown", "C_SpellBook.IsSpellInSpellBook" }
+
+local loadedAt = GetTime and GetTime() or 0
+local fired, listening = {}, {}
+do
+    local counter = CreateFrame("Frame")
+    counter:SetScript("OnEvent", function(_, event) fired[event] = (fired[event] or 0) + 1 end)
+    for _, event in ipairs(RECIPE_EVENTS) do
+        listening[event] = pcall(counter.RegisterEvent, counter, event)
+    end
+end
+
+-- Calls a function by its path. Returns true and its results in a list (with their
+-- count as n), or false and why not.
+local function Counted(...)
+    return { n = select("#", ...), ... }
+end
+
+local function Ask(path, ...)
+    local fn = ns.Resolve(path)
+    if type(fn) ~= "function" then return false, "missing" end
+    local got = Counted(pcall(fn, ...))
+    if not got[1] then return false, "error " .. Safe(got[2]) end
+    local results = { n = got.n - 1 }
+    for i = 2, got.n do results[i - 1] = got[i] end
+    return true, results
+end
+
+-- A value as text; a table shows its fields (sorted), one level deep.
+local function Fields(value, depth)
+    if ns.IsSecret(value) then return "<secret>" end
+    if type(value) == "string" then return "\"" .. value:gsub("|", "!"):sub(1, 60) .. "\"" end
+    if type(value) ~= "table" then return tostring(value) end
+    if (depth or 0) >= 1 then return "{...}" end
+    local keys = {}
+    for key in pairs(value) do
+        if not ns.IsSecret(key) and type(value[key]) ~= "function" then keys[#keys + 1] = tostring(key) end
+    end
+    table.sort(keys)
+    local parts = {}
+    for i = 1, math.min(#keys, 24) do
+        local inner = value[keys[i]]
+        if inner == nil then inner = value[tonumber(keys[i])] end
+        parts[#parts + 1] = keys[i] .. "=" .. Fields(inner, 1)
+    end
+    if #keys > 24 then parts[#parts + 1] = "..." end
+    return "{" .. table.concat(parts, ", ") .. "}"
+end
+
+-- "name, 12, nil" for everything a call gave back.
+local function Answer(ok, results)
+    if not ok then return results end
+    local parts = {}
+    for i = 1, results.n do parts[i] = Fields(results[i]) end
+    return #parts > 0 and table.concat(parts, ", ") or "(nothing)"
+end
+
+-- A plain string from a call's first result, or nil.
+local function Text(ok, results, field)
+    if not ok then return nil end
+    local value = results[1]
+    if field and not ns.IsSecret(value) and type(value) == "table" then value = value[field] end
+    if ns.IsSecret(value) or type(value) ~= "string" or value == "" then return nil end
+    return value
+end
+
+local function SpellName(id)
+    return Text(Ask("C_Spell.GetSpellName", id)) or Text(Ask("C_Spell.GetSpellInfo", id), "name") or Text(Ask("GetSpellInfo", id))
+end
+
+-- How long a sorted list of numbers is on the wire as steps in base 36 ("2x,4,1a").
+local function StepBytes(ids)
+    local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+    local bytes, last = 0, 0
+    for i, id in ipairs(ids) do
+        local step, digits = id - last, 0
+        last = id
+        repeat
+            digits = digits + 1
+            step = math.floor(step / #DIGITS)
+        until step == 0
+        bytes = bytes + digits + (i > 1 and 1 or 0)
+    end
+    return bytes
+end
+
+local function Sample(list, max)
+    local parts = {}
+    for i = 1, math.min(#list, max) do parts[i] = list[i] end
+    return table.concat(parts, "; ") .. (#list > max and ("; and " .. (#list - max) .. " more") or "")
+end
+
+function Probe.Recipes()
+    local out = {}
+    local function add(line) out[#out + 1] = line end
+
+    add("Guild Tales " .. ns.VERSION .. " recipe probe")
+    if GetBuildInfo then
+        local version, build, _, interface = GetBuildInfo()
+        add("client " .. Safe(version) .. " build " .. Safe(build) .. " interface " .. Safe(interface) .. "  locale " .. Safe(GetLocale and GetLocale()))
+    end
+    add("in a fight " .. Safe(InCombatLockdown and select(2, pcall(InCombatLockdown))))
+
+    add("")
+    add("THIS SESSION")
+    add("  the addon loaded " .. math.floor((GetTime and GetTime() or 0) - loadedAt) .. " seconds ago (a /reload starts the count again)")
+    local counts = {}
+    for _, event in ipairs(RECIPE_EVENTS) do
+        counts[#counts + 1] = event .. " " .. (listening[event] and (fired[event] or 0) or "MISSING")
+    end
+    add("  events since then: " .. table.concat(counts, ", "))
+    add("  profession window opened since then: " .. (((fired.TRADE_SKILL_SHOW or 0) + (fired.CRAFT_SHOW or 0)) > 0 and "YES" or "no"))
+    for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame", "CraftFrame" }) do
+        local window = _G[name]
+        add("  " .. name .. ": " .. (type(window) == "table" and window.IsShown and (window:IsShown() and "open now" or "exists, closed") or "not made"))
+    end
+    add("  IsTradeSkillReady: " .. Answer(Ask("C_TradeSkillUI.IsTradeSkillReady")))
+
+    add("")
+    add("FUNCTIONS")
+    for _, path in ipairs(RECIPE_FUNCTIONS) do
+        add((type(ns.Resolve(path)) == "function" and "  ok       " or "  MISSING  ") .. path)
+    end
+
+    add("")
+    add("PROFESSIONS")
+    local lines = {} -- the skill-line numbers of this character's professions
+    if GetProfessions and GetProfessionInfo then
+        local slots = { GetProfessions() }
+        for slot = 1, 6 do
+            if slots[slot] then
+                local ok, name, _, skill, maxSkill, _, _, line = pcall(GetProfessionInfo, slots[slot])
+                add("  slot " .. slot .. ": " .. (ok and (Safe(name) .. " " .. Safe(skill) .. "/" .. Safe(maxSkill) .. " line " .. Safe(line)) or "error"))
+                if ok and not ns.IsSecret(line) and type(line) == "number" then
+                    lines[#lines + 1] = line
+                    add("    GetProfessionInfoBySkillLineID: " .. Answer(Ask("C_TradeSkillUI.GetProfessionInfoBySkillLineID", line)))
+                end
+            end
+        end
+    else
+        add("  GetProfessions not available")
+    end
+    add("  GetBaseProfessionInfo: " .. Answer(Ask("C_TradeSkillUI.GetBaseProfessionInfo")))
+    add("  GetChildProfessionInfo: " .. Answer(Ask("C_TradeSkillUI.GetChildProfessionInfo")))
+    add("  GetTradeSkillLine: " .. Answer(Ask("C_TradeSkillUI.GetTradeSkillLine")))
+    add("  GetAllProfessionTradeSkillLines: " .. Answer(Ask("C_TradeSkillUI.GetAllProfessionTradeSkillLines")))
+
+    -- The game's own list of recipes, and which of them this character knows.
+    add("")
+    add("THE GAME'S LIST")
+    local learned, unlearned = {}, {} -- recipe ids
+    local nameOf = {}                 -- [id] = the name GetRecipeInfo gave
+    local byLine = {}                 -- [label] = { learned =, listed =, ids = {} }
+    local lineLabels = {}
+    local okIds, idsOrWhy = Ask("C_TradeSkillUI.GetAllRecipeIDs")
+    local ids = okIds and idsOrWhy[1] or nil
+    if ns.IsSecret(ids) or type(ids) ~= "table" then
+        add("  GetAllRecipeIDs: " .. (okIds and Safe(ids) or tostring(idsOrWhy)))
+        ids = {}
+    else
+        local low, high
+        for i = 1, #ids do
+            local id = ids[i]
+            if not ns.IsSecret(id) and type(id) == "number" then
+                low, high = math.min(low or id, id), math.max(high or id, id)
+            end
+        end
+        add("  GetAllRecipeIDs: " .. #ids .. " recipes, numbered " .. Safe(low) .. " to " .. Safe(high))
+        local answered, shownOne = 0, false
+        for i = 1, #ids do
+            local id = ids[i]
+            local okInfo, info = Ask("C_TradeSkillUI.GetRecipeInfo", id)
+            info = okInfo and info[1] or nil
+            if not ns.IsSecret(info) and type(info) == "table" then
+                answered = answered + 1
+                local known = not ns.IsSecret(info.learned) and info.learned == true
+                if known and not shownOne then
+                    shownOne = true
+                    add("  one learned recipe, as GetRecipeInfo gives it: " .. Fields(info))
+                end
+                if not ns.IsSecret(info.name) and type(info.name) == "string" then nameOf[id] = info.name end
+                local list = known and learned or unlearned
+                list[#list + 1] = id
+                local okLine, line = Ask("C_TradeSkillUI.GetTradeSkillLineForRecipe", id)
+                local label = okLine and Answer(true, line) or "line unknown"
+                local group = byLine[label]
+                if not group then
+                    group = { learned = 0, listed = 0, ids = {} }
+                    byLine[label] = group
+                    lineLabels[#lineLabels + 1] = label
+                end
+                group.listed = group.listed + 1
+                if known then
+                    group.learned = group.learned + 1
+                    group.ids[#group.ids + 1] = id
+                end
+            end
+        end
+        add("  GetRecipeInfo: " .. answered .. " answered, " .. #learned .. " learned, " .. #unlearned .. " not learned")
+        table.sort(lineLabels)
+        add("  by profession (what GetTradeSkillLineForRecipe says: line, name, parent line):")
+        for _, label in ipairs(lineLabels) do
+            add("    " .. label .. ": " .. byLine[label].learned .. " learned of " .. byLine[label].listed .. " listed")
+        end
+    end
+
+    -- Without the list: does the spellbook know a recipe as a spell?
+    add("")
+    add("IS A RECIPE KNOWN, ASKED AS A SPELL")
+    for _, path in ipairs(KNOWN_CHECKS) do
+        if type(ns.Resolve(path)) ~= "function" then
+            add("  " .. path .. ": missing")
+        else
+            local function Yes(list)
+                local yes = 0
+                for i = 1, #list do
+                    local ok, results = Ask(path, list[i])
+                    if ok and not ns.IsSecret(results[1]) and results[1] == true then yes = yes + 1 end
+                end
+                return yes
+            end
+            add("  " .. path .. ": yes for " .. Yes(learned) .. " of the " .. #learned .. " learned, and for " .. Yes(unlearned) .. " of the " .. #unlearned .. " not learned")
+        end
+    end
+
+    add("")
+    add("NAMING A RECIPE")
+    local function Describe(id)
+        local parts = { "spell name " .. Fields(SpellName(id)) }
+        local okInfo, info = Ask("C_TradeSkillUI.GetRecipeInfo", id)
+        info = okInfo and info[1] or nil
+        if not ns.IsSecret(info) and type(info) == "table" then
+            parts[#parts + 1] = "GetRecipeInfo name " .. Fields(info.name) .. " learned " .. Fields(info.learned)
+        else
+            parts[#parts + 1] = "GetRecipeInfo " .. (okInfo and "nothing" or tostring(info))
+        end
+        parts[#parts + 1] = "line " .. Answer(Ask("C_TradeSkillUI.GetTradeSkillLineForRecipe", id))
+        local okLink, link = Ask("C_TradeSkillUI.GetRecipeItemLink", id)
+        if okLink then parts[#parts + 1] = "item link " .. Fields(link[1]) end
+        local okMade, made = Ask("C_TradeSkillUI.GetRecipeOutputItemData", id)
+        made = okMade and made[1] or nil
+        if not ns.IsSecret(made) and type(made) == "table" then
+            local itemID = made.itemID
+            parts[#parts + 1] = "makes item " .. Fields(itemID)
+                .. (not ns.IsSecret(itemID) and type(itemID) == "number" and (" " .. Fields(Text(Ask("C_Item.GetItemNameByID", itemID)))) or "")
+        end
+        return table.concat(parts, "; ")
+    end
+    add("  some this character has learned:")
+    local every = math.max(1, math.floor(#learned / 6)) -- six of them, spread over the list
+    for i = 1, math.min(#learned, 6) do
+        local id = learned[(i - 1) * every + 1]
+        add("    " .. id .. ": " .. Describe(id))
+    end
+    add("  one early recipe from each profession, yours or not:")
+    for _, known in ipairs(KNOWN_RECIPES) do
+        add("    " .. known[1] .. " (" .. known[2] .. "): " .. Describe(known[1]))
+    end
+
+    -- Blizzard's site lists this character's recipes too, by its own numbers. Do the
+    -- numbers mean the same thing here, and if not, do the names?
+    add("")
+    add("AGAINST BLIZZARD'S SITE (the companion's data)")
+    local sheet = ns.Companion and ns.Companion.Get(ns.player.name)
+    if not sheet or type(sheet.recipes) ~= "table" then
+        add("  no sheet with recipes for this character: " .. (sheet and "its sheet lists none" or "no companion data, or this character isn't in it"))
+    else
+        local onSheet, sheetNames, unnamed = 0, {}, 0
+        local sameNumber, otherName = 0, {}
+        for profId, list in pairs(sheet.recipes) do
+            add("  profession " .. profId .. " (" .. Safe(ns.Companion.ProfessionName(profId)) .. "): " .. #list .. " recipes on the sheet")
+            for _, id in ipairs(list) do
+                onSheet = onSheet + 1
+                local name = ns.Companion.RecipeName(id)
+                if name then
+                    sheetNames[name:lower()] = name
+                    -- The same number in the game: is it the same recipe?
+                    local inGame = nameOf[id] or SpellName(id)
+                    if inGame and inGame:lower() == name:lower() then
+                        sameNumber = sameNumber + 1
+                    elseif #otherName < 40 then
+                        otherName[#otherName + 1] = id .. " site " .. Fields(name) .. " game " .. Fields(inGame)
+                    end
+                else
+                    unnamed = unnamed + 1
+                end
+            end
+        end
+        add("  on the sheet: " .. onSheet .. " recipes (" .. unnamed .. " without a name)")
+        add("  same numbers? the game gives the same name for " .. sameNumber .. " of them")
+        if #otherName > 0 then add("    differ: " .. Sample(otherName, 6)) end
+        local learnedNames, matched, notOnSheet = {}, 0, {}
+        for _, id in ipairs(learned) do
+            local name = nameOf[id] or SpellName(id)
+            if name then
+                learnedNames[name:lower()] = true
+                if sheetNames[name:lower()] then matched = matched + 1 else notOnSheet[#notOnSheet + 1] = name end
+            end
+        end
+        add("  same names? " .. matched .. " of the " .. #learned .. " learned in the game are on the sheet by name")
+        if #notOnSheet > 0 then add("    learned but not on the sheet: " .. Sample(notOnSheet, 10)) end
+        local notLearned = {}
+        for lower, name in pairs(sheetNames) do
+            if not learnedNames[lower] then notLearned[#notLearned + 1] = name end
+        end
+        table.sort(notLearned)
+        add("    on the sheet but not in the game's learned list: " .. (#notLearned > 0 and Sample(notLearned, 10) or "none"))
+    end
+
+    add("")
+    add("WHAT SHARING WOULD COST (learned recipes as steps in base 36, 200 bytes a message)")
+    if #learned == 0 then add("  nothing learned was found") end
+    for _, label in ipairs(lineLabels) do
+        local group = byLine[label]
+        if #group.ids > 0 then
+            table.sort(group.ids)
+            local bytes = StepBytes(group.ids)
+            add("  " .. label .. ": " .. #group.ids .. " recipes, " .. bytes .. " bytes, " .. math.ceil(bytes / 200) .. " message(s)")
+        end
+    end
+
+    local text = table.concat(out, "\n")
+    Save("recipes", text)
+    ShowReport(text)
+    ns.Print("recipe probe done" .. (((fired.TRADE_SKILL_SHOW or 0) + (fired.CRAFT_SHOW or 0)) > 0 and " (a profession window has been open this session)" or " (no profession window opened yet this session)")
+        .. ". /reload afterwards so the report is saved to disk.")
 end

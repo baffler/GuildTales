@@ -10,7 +10,7 @@
 --   1  C  id  taleId                "nice catch!" on that tale
 --   1  H  session  version          "hello, I just logged in" (everyone answers with h)
 --   1  h  session  version          "I'm here too"
---   1  X  id  class  kindCode  ...      a test tale (/ft test send): the live fields for
+--   1  X  id  class  kindCode  ...      a test tale (/gt test send): the live fields for
 --                                      that kind. Shown, never stored or re-shared.
 --                                      Versions before 0.4.1 ignore it.
 --
@@ -140,7 +140,7 @@ end
 -- Sending
 ---------------------------------------------------------------------------
 
--- What the game said about the last send, for /ft who: { at =, what = }.
+-- What the game said about the last send, for /gt who: { at =, what = }.
 local lastSend = nil
 
 -- Refusals that mean "wait and try again". Anything else will never succeed, so the
@@ -406,7 +406,7 @@ local function AskSomeone(g)
     return true
 end
 
--- `full` asks for the whole week again (the /ft sync command).
+-- `full` asks for the whole week again (the /gt sync command).
 function Comms.CatchUp(full)
     Stamp()
     general = { age = SinceAge(full), tries = 0, asked = {}, answered = false }
@@ -666,12 +666,12 @@ end
 function Comms.PrintPeers()
     local list = Comms.Peers()
     if #list == 0 then
-        ns.Print("no other guildmates online with Fish Tales yet.")
+        ns.Print("no other guildmates online with Guild Tales yet.")
         -- Say why, so "just you" can be told apart from a problem.
         if not helloAt then
             ns.Print("  you haven't said hello yet: that happens 8 seconds after loading, and answers take a few more.")
         else
-            ns.Print("  you said hello " .. (time() - helloAt) .. " seconds ago; anyone online with Fish Tales answers within about 5.")
+            ns.Print("  you said hello " .. (time() - helloAt) .. " seconds ago; anyone online with Guild Tales answers within about 5.")
         end
         if #queue > 0 then
             ns.Print("  " .. #queue .. (#queue == 1 and " message is" or " messages are") .. " waiting to go out.")
@@ -682,7 +682,7 @@ function Comms.PrintPeers()
         -- A hello or its answers may have been lost: ask again.
         if helloAt and time() - helloAt >= 30 then
             SendHello(false)
-            ns.Print("  said hello again: try /ft who in a few seconds.")
+            ns.Print("  said hello again: try /gt who in a few seconds.")
         end
         return
     end
@@ -690,7 +690,7 @@ function Comms.PrintPeers()
     for i, peer in ipairs(list) do
         names[i] = peer.name .. " (" .. peer.version .. ")"
     end
-    ns.Print(#list .. " online with Fish Tales: " .. table.concat(names, ", "))
+    ns.Print(#list .. " online with Guild Tales: " .. table.concat(names, ", "))
 end
 
 ---------------------------------------------------------------------------

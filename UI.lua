@@ -1,4 +1,4 @@
--- The Fish Tales window: the frame, its header and the tabs along the bottom. Each
+-- The Guild Tales window: the frame, its header and the tabs along the bottom. Each
 -- page builds itself into the window's content area (FeedUI, RosterUI, CraftUI,
 -- TrophyUI and SettingsUI).
 local ADDON, ns = ...
@@ -64,7 +64,7 @@ end
 
 local function CrewTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:SetText("Crew with Fish Tales", 1, 0.82, 0)
+    GameTooltip:SetText("Crew with Guild Tales", 1, 0.82, 0)
     local peers = ns.Comms.Peers()
     if #peers == 0 then
         GameTooltip:AddLine("Nobody else yet. Only guildmates running the addon show up in the feed.", 1, 1, 1, true)
@@ -76,7 +76,7 @@ local function CrewTooltip(self)
 end
 
 local function Build()
-    frame = Skin.Window("FishTalesFrame", "Fish Tales  |cffa0a0a0v" .. ns.VERSION .. "|r", WIDTH, HEIGHT, ICON)
+    frame = Skin.Window("GuildTalesFrame", "Guild Tales  |cffa0a0a0v" .. ns.VERSION .. "|r", WIDTH, HEIGHT, ICON)
     frame:SetScale(ns.settings.scale or 1)
     frame.onMoved = SavePosition
 

@@ -1,4 +1,4 @@
--- Shared look. Fish Tales' windows are put together from the game's own pieces (the
+-- Shared look. Guild Tales' windows are put together from the game's own pieces (the
 -- portrait frame, panel tabs, search box, red buttons), so they match whatever client
 -- is running. A client that lacks a template gets a plain stand-in instead.
 --

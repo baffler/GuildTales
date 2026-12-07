@@ -1,24 +1,25 @@
 -- The companion app's data: what Blizzard's website knows about each guild member.
 --
--- Fish Tales Companion is a separate Windows app. It asks Blizzard's web API about the
--- guild and writes the answers into an addon folder, FishTales_Data, as one table:
--- FishTalesCompanionData (the format is in that project's docs/data-format.md). The
--- game loads that folder before this addon (OptionalDeps in the TOC).
+-- Guild Tales Companion is a separate Windows app. It asks Blizzard's web API about the
+-- guild and writes the answers into an addon folder, GuildTales_Data, as one table:
+-- GuildTalesCompanionData (the format is in that project's docs/data-format.md). The
+-- game loads that folder before this addon (OptionalDeps in the TOC). An app from
+-- before the rename writes FishTales_Data and FishTalesCompanionData; both are read.
 --
 -- This file checks the table the way Comms.lua checks a message from a stranger and
 -- keeps one sheet per member in the saved data, so the roster and the profile window
--- can show gear and professions for members who don't run Fish Tales. Relay.lua passes
+-- can show gear and professions for members who don't run Guild Tales. Relay.lua passes
 -- the same sheets between guildmates, so the store holds sheets from two places: the
 -- app on this computer, and members of a trusted rank who shared theirs.
---   FishTalesDB.sheets[guild][key] = { name =, rev =, hash =, text =, from =, got = }
+--   GuildTalesDB.sheets[guild][key] = { name =, rev =, hash =, text =, from =, got = }
 --     key   the name in lower case       rev   when this picture was first fetched
 --     hash  of the text, last login left out: two fetches of an unchanged character
 --           are the same sheet and are never sent twice
 --     text  the sheet as one line (see Encode); this is what travels
 --     from  who shared it; nil when this computer's app wrote it     got  when
 --
--- Fish Tales works the same when the folder, the table or any field in it is missing.
--- A member named in the guild info's "FT private:" line is never shown, sent or kept
+-- Guild Tales works the same when the folder, the table or any field in it is missing.
+-- A member named in the guild info's "GT private:" line is never shown, sent or kept
 -- from a guildmate, nor is one whose profile Blizzard won't show (sharing switched off,
 -- or below level 10).
 local ADDON, ns = ...
@@ -383,7 +384,7 @@ local function LastLogin(text)
     return tonumber(text:match("%^(%d*)$")) or 0
 end
 
--- Why the app's table can't be used, or nil when it can: for /ft companion.
+-- Why the app's table can't be used, or nil when it can: for /gt companion.
 local function Problem(data, guild)
     if data == nil then return "none" end
     if type(data) ~= "table" then return "broken" end
@@ -428,7 +429,7 @@ end
 -- Puts what the app wrote for this guild into the store, once.
 local function MergeApp()
     local guild = ns.GuildName()
-    local data = _G.FishTalesCompanionData
+    local data = _G.GuildTalesCompanionData or _G.FishTalesCompanionData
     if merged and merged.guild == guild and merged.data == data then return end
     merged = { guild = guild, data = data, total = 0, sheets = 0, hidden = 0, recipes = 0 }
     merged.problem = Problem(data, guild)
@@ -647,15 +648,15 @@ function Companion.Status()
     return status
 end
 
--- /ft companion: what the app wrote, what is held, and who shares with whom.
+-- /gt companion: what the app wrote, what is held, and who shares with whom.
 function Companion.Print()
     local s = Companion.Status()
     if s.problem == "none" and s.held == 0 then
-        ns.Print("no companion data is loaded, and no guildmate has shared any. The Fish Tales Companion app writes it (an addon folder called FishTales_Data); after its first sync, type /reload. Check that \"Fish Tales Data\" is ticked in the game's addon list.")
+        ns.Print("no companion data is loaded, and no guildmate has shared any. The Guild Tales Companion app writes it (an addon folder called GuildTales_Data, or FishTales_Data from an older app); after its first sync, type /reload. Check that \"Guild Tales Data\" (or \"Fish Tales Data\") is ticked in the game's addon list.")
     elseif s.problem == "none" then
         ns.Print("no companion app data on this computer.")
     elseif s.problem == "format" then
-        ns.Print("the companion data is in a format this version of Fish Tales doesn't know (" .. (s.format or "?") .. "). Update Fish Tales.")
+        ns.Print("the companion data is in a format this version of Guild Tales doesn't know (" .. (s.format or "?") .. "). Update Guild Tales.")
     elseif s.problem == "broken" then
         ns.Print("the companion data can't be read. Sync again from the companion app, then /reload.")
     elseif s.problem == "noguild" then
@@ -682,7 +683,7 @@ function Companion.Print()
         for _, member in ipairs(ns.Members.List()) do
             if ns.Members.InfoPrivate(member.name) then private = private + 1 end
         end
-        if private > 0 then ns.Print(private .. " left out by the guild info's FT private line.") end
+        if private > 0 then ns.Print(private .. " left out by the guild info's GT private line.") end
     end
     if ns.GuildName() then ns.Relay.Print(s) end
 end

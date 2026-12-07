@@ -1,9 +1,9 @@
 -- The relay: passes the companion app's sheets (Companion.lua) between guildmates, so
--- one member running the app is enough for everyone with Fish Tales to see them.
+-- one member running the app is enough for everyone with Guild Tales to see them.
 --
 -- What comes from Blizzard's website can't be checked by whoever receives it, so sheets
 -- are only taken from members of a rank the guild trusts: the officer ranks, or the
--- top N ranks when the guild info has a line "FT companion: N" (0 switches sharing
+-- top N ranks when the guild info has a line "GT companion: N" (0 switches sharing
 -- off). The sender's rank is looked up on the roster, as Moderation.lua does. A trusted
 -- member who was sent the sheets can pass them on too, so they keep moving when the
 -- member with the app is offline. Everyone else keeps what they are sent and passes
@@ -69,7 +69,7 @@ local served = {}           -- [memberId] = when this client last sent it
 local pieces = {}           -- [sender .. id] = { rev =, hash =, total =, parts = {}, got =, at = }
 local pieceCount = 0
 local refused = {}          -- [memberId .. hash] = true for a sheet that arrived whole and failed its checks
-local counts = { sent = 0, kept = 0 } -- for /ft companion
+local counts = { sent = 0, kept = 0 } -- for /gt companion
 
 local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
@@ -88,7 +88,7 @@ end
 -- Who is trusted
 ---------------------------------------------------------------------------
 
--- How many ranks may share sheets: the guild info's "FT companion" line, or the
+-- How many ranks may share sheets: the guild info's "GT companion" line, or the
 -- officer ranks without one.
 function Relay.Ranks()
     return ns.Members.CompanionRanks() or ns.Mod.OfficerRanks()
@@ -441,15 +441,15 @@ local function OnSheet(f, sender)
 end
 
 ---------------------------------------------------------------------------
--- /ft companion
+-- /gt companion
 ---------------------------------------------------------------------------
 
 -- `status` is Companion.Status().
 function Relay.Print(status)
     local ranks = Relay.Ranks()
-    local how = ns.Members.CompanionRanks() and "the guild info's FT companion line" or "the officer ranks; a line \"FT companion: 3\" in the guild info changes it"
+    local how = ns.Members.CompanionRanks() and "the guild info's GT companion line" or "the officer ranks; a line \"GT companion: 3\" in the guild info changes it"
     if ranks == 0 then
-        ns.Print("sharing is switched off for this guild (FT companion: 0 in the guild info): each member sees only what their own app wrote.")
+        ns.Print("sharing is switched off for this guild (GT companion: 0 in the guild info): each member sees only what their own app wrote.")
         return
     end
     local who = ranks == 1 and "the Guild Master" or ("the top " .. ranks .. " ranks")

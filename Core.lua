@@ -1,9 +1,9 @@
--- Fish Tales: shared setup. Everything else hangs off `ns`.
+-- Guild Tales: shared setup. Everything else hangs off `ns`.
 local ADDON, ns = ...
 
 ns.VERSION = "0.5.0"
-ns.PREFIX = "FishTales" -- addon-message prefix (16 characters at most)
-ns.BRAND = "|cff4fc3f7Fish Tales|r"
+ns.PREFIX = "GuildTales" -- addon-message prefix (16 characters at most)
+ns.BRAND = "|cff4fc3f7Guild Tales|r"
 
 function ns.Print(msg)
     local chat = DEFAULT_CHAT_FRAME or ChatFrame1
@@ -162,9 +162,14 @@ local DEFAULTS = {
 }
 
 local function InitSaved()
-    if type(FishTalesDB) ~= "table" then FishTalesDB = {} end
-    if type(FishTalesCharDB) ~= "table" then FishTalesCharDB = {} end
-    local db = FishTalesDB
+    -- The addon was called Fish Tales until 0.6. A saved-data file copied over from that
+    -- name (README, "Renamed from Fish Tales") still sets the old tables: carry on with them.
+    if type(GuildTalesDB) ~= "table" and type(FishTalesDB) == "table" then GuildTalesDB = FishTalesDB end
+    if type(GuildTalesCharDB) ~= "table" and type(FishTalesCharDB) == "table" then GuildTalesCharDB = FishTalesCharDB end
+    FishTalesDB, FishTalesCharDB = nil, nil
+    if type(GuildTalesDB) ~= "table" then GuildTalesDB = {} end
+    if type(GuildTalesCharDB) ~= "table" then GuildTalesCharDB = {} end
+    local db = GuildTalesDB
     if type(db.feed) ~= "table" then db.feed = {} end
     if type(db.settings) ~= "table" then db.settings = {} end
     for key, value in pairs(DEFAULTS) do
@@ -179,7 +184,7 @@ local function InitSaved()
     end
     ns.db = db
     ns.settings = db.settings
-    ns.char = FishTalesCharDB
+    ns.char = GuildTalesCharDB
 end
 
 ---------------------------------------------------------------------------
@@ -218,33 +223,34 @@ end)
 
 local function Help()
     ns.Print("version " .. ns.VERSION .. " - commands:")
-    ns.Print("  /ft - open or close the Daily Catch")
-    ns.Print("  /ft roster, /ft trophies, /ft settings - open that page")
-    ns.Print("  /ft crafting - who has which profession and recipe (/ft crafting fishing opens one)")
-    ns.Print("  /ft profile Name - open a member's profile (your own if you leave the name out)")
-    ns.Print("  /ft scale 130 - window size in percent (80 to 200)")
-    ns.Print("  /ft chat - turn chat alerts on or off")
-    ns.Print("  /ft toasts - turn popup toasts on or off")
-    ns.Print("  /ft tooltips - turn \"Can craft\" on item tooltips on or off")
-    ns.Print("  /ft away - show the \"While you were away\" summary again")
-    ns.Print("  /ft companion - what the companion app's data covers, if it is loaded")
-    ns.Print("  /ft sync - ask the crew for the last week of tales")
-    ns.Print("  /ft loot rare || epic - lowest loot quality to show")
-    ns.Print("  /ft who - guildmates online with Fish Tales")
-    ns.Print("  /ft minimap - show or hide the minimap button")
-    ns.Print("  /ft test - show sample tales to try the window (/ft test off removes them)")
-    ns.Print("  /ft test send - share a made-up tale with the guild, to test sync")
-    ns.Print("  /ft remove tests - take test tales out of your feed")
-    ns.Print("  /ft clear - empty your copy of the feed (sync won't bring it back)")
-    ns.Print("  /ft mod - moderation: officers, blocklist and officer commands")
-    ns.Print("  /ft probe - check what this game client supports")
-    ns.Print("  /ft probe models - try drawing other races and gear (for development)")
-    ns.Print("  /ft icons - browse and search the game's icons (for development)")
+    ns.Print("  /gt - open or close the Daily Catch")
+    ns.Print("  /gt roster, /gt trophies, /gt settings - open that page")
+    ns.Print("  /gt crafting - who has which profession and recipe (/gt crafting fishing opens one)")
+    ns.Print("  /gt profile Name - open a member's profile (your own if you leave the name out)")
+    ns.Print("  /gt scale 130 - window size in percent (80 to 200)")
+    ns.Print("  /gt chat - turn chat alerts on or off")
+    ns.Print("  /gt toasts - turn popup toasts on or off")
+    ns.Print("  /gt tooltips - turn \"Can craft\" on item tooltips on or off")
+    ns.Print("  /gt away - show the \"While you were away\" summary again")
+    ns.Print("  /gt companion - what the companion app's data covers, if it is loaded")
+    ns.Print("  /gt sync - ask the crew for the last week of tales")
+    ns.Print("  /gt loot rare || epic - lowest loot quality to show")
+    ns.Print("  /gt who - guildmates online with Guild Tales")
+    ns.Print("  /gt minimap - show or hide the minimap button")
+    ns.Print("  /gt test - show sample tales to try the window (/gt test off removes them)")
+    ns.Print("  /gt test send - share a made-up tale with the guild, to test sync")
+    ns.Print("  /gt remove tests - take test tales out of your feed")
+    ns.Print("  /gt clear - empty your copy of the feed (sync won't bring it back)")
+    ns.Print("  /gt mod - moderation: officers, blocklist and officer commands")
+    ns.Print("  /gt probe - check what this game client supports")
+    ns.Print("  /gt probe models - try drawing other races and gear (for development)")
+    ns.Print("  /gt probe recipes - what the game says about your recipes (for development)")
+    ns.Print("  /gt icons - browse and search the game's icons (for development)")
 end
 
-SLASH_FISHTALES1 = "/fishtales"
-SLASH_FISHTALES2 = "/ft"
-SlashCmdList["FISHTALES"] = function(input)
+SLASH_GUILDTALES1 = "/guildtales"
+SLASH_GUILDTALES2 = "/gt"
+SlashCmdList["GUILDTALES"] = function(input)
     if not ns.db then return end
     local cmd, rest = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if cmd == "" then
@@ -285,7 +291,7 @@ SlashCmdList["FISHTALES"] = function(input)
     elseif cmd == "scale" then
         local percent = tonumber(rest)
         if not percent then
-            ns.Print("use /ft scale 80 to 200, for example /ft scale 130.")
+            ns.Print("use /gt scale 80 to 200, for example /gt scale 130.")
             return
         end
         ns.SettingsUI.SetScale("scale", percent / 100)
@@ -306,7 +312,7 @@ SlashCmdList["FISHTALES"] = function(input)
         if ns.Comms.CatchUp(true) then
             ns.Print("asking the crew for the last week of tales...")
         else
-            ns.Print("nobody else is online with Fish Tales 0.2 or newer to sync with.")
+            ns.Print("nobody else is online with Guild Tales 0.2 or newer to sync with.")
         end
     elseif cmd == "loot" then
         if rest == "epic" then
@@ -314,7 +320,7 @@ SlashCmdList["FISHTALES"] = function(input)
         elseif rest == "rare" then
             ns.settings.minLoot = 3
         else
-            ns.Print("use /ft loot rare or /ft loot epic.")
+            ns.Print("use /gt loot rare or /gt loot epic.")
             return
         end
         ns.Print("showing " .. rest .. " loot and better.")
@@ -330,7 +336,7 @@ SlashCmdList["FISHTALES"] = function(input)
             ns.Print("removed " .. ns.Feed.RemoveSamples() .. " sample tales.")
         elseif rest:match("^send") then
             local kind = ns.Trackers.TestTale(rest:match("^send%s+(%a+)"))
-            ns.Print("sent a made-up " .. kind .. " tale to everyone online with Fish Tales.")
+            ns.Print("sent a made-up " .. kind .. " tale to everyone online with Guild Tales.")
         else
             ns.Feed.AddSamples()
             ns.UI.Show()
@@ -340,7 +346,7 @@ SlashCmdList["FISHTALES"] = function(input)
             local n = ns.Feed.RemoveWhere(function(tale) return tale.test end)
             ns.Print("removed " .. n .. " test " .. (n == 1 and "tale" or "tales") .. ". Older ones from guildmates aren't marked as tests: right-click them to remove.")
         else
-            ns.Print("use /ft remove tests, or right-click a tale in the window to remove it.")
+            ns.Print("use /gt remove tests, or right-click a tale in the window to remove it.")
         end
     elseif cmd == "clear" then
         ns.Feed.Clear()
@@ -352,6 +358,8 @@ SlashCmdList["FISHTALES"] = function(input)
         ns.Icons.Toggle()
     elseif cmd == "probe" and rest == "models" then
         ns.Probe.Models()
+    elseif cmd == "probe" and (rest == "recipes" or rest == "recipe") then
+        ns.Probe.Recipes()
     elseif cmd == "probe" then
         ns.Probe.Run()
     else
@@ -359,6 +367,6 @@ SlashCmdList["FISHTALES"] = function(input)
     end
 end
 
-function FishTales_OnAddonCompartmentClick()
+function GuildTales_OnAddonCompartmentClick()
     if ns.db then ns.UI.Toggle() end
 end

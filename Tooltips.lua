@@ -7,7 +7,7 @@
 -- Members who are online come first, in green; the rest are grey. Crafts.lua knows who
 -- knows what, and it ties an item to a recipe by name (a recipe is named after what it
 -- makes), so an item whose recipe is called something else gets no line. Nothing is
--- added in a fight, and the setting "Item tooltips" (or /ft tooltips) switches it off.
+-- added in a fight, and the setting "Item tooltips" (or /gt tooltips) switches it off.
 local ADDON, ns = ...
 
 local Tooltips = {}

@@ -4,7 +4,7 @@
 --
 -- Roster facts (level, rank, zone, last seen) are there for every guild member. Gear,
 -- looks and professions come from the member's crew card, so only for members who run
--- Fish Tales; anyone else is drawn when they are near enough to see.
+-- Guild Tales; anyone else is drawn when they are near enough to see.
 local ADDON, ns = ...
 
 local ProfileUI = {}
@@ -184,7 +184,7 @@ local function Dress(card, name, hasCard)
         if hasCard then
             ShowModel(false, name .. "'s model shows when they are nearby.\n\nTarget them or group up, then open their profile again.")
         else
-            ShowModel(false, "No Fish Tales card yet.\n\nGear and professions show for members who run the addon. "
+            ShowModel(false, "No Guild Tales card yet.\n\nGear and professions show for members who run the addon. "
                 .. name .. "'s model shows while they are nearby.")
         end
         return
@@ -379,7 +379,7 @@ local function FillProfs(card, hasCard, member)
     if card.source == "api" then
         frame.noProfs:SetText("None")
     else
-        frame.noProfs:SetText(hasCard and "None shared yet" or "Shown for members with Fish Tales")
+        frame.noProfs:SetText(hasCard and "None shared yet" or "Shown for members with Guild Tales")
     end
     local height = shown > 0 and (34 + shown * PROF_H + 6) or 62
     frame.profCard:SetHeight(height)
@@ -412,7 +412,7 @@ function ProfileUI.FamilyText(member)
 end
 
 -- The card of roster facts: level, race and class; rank; where they are or when they
--- were last on; their note; and what Fish Tales knows about their addon.
+-- were last on; their note; and what Guild Tales knows about their addon.
 local function FillId(member, card, name)
     local class = (member and member.class) or (card and card.class)
     local level = (member and member.level) or (card and card.level) or 0
@@ -438,13 +438,13 @@ local function FillId(member, card, name)
     if name == ns.player.name then
         lines[#lines + 1] = "|cff808080This is you|r"
     elseif member and member.addonOnline then
-        lines[#lines + 1] = "|cff4fc3f7Fish Tales " .. (member.version or "") .. "|r"
+        lines[#lines + 1] = "|cff4fc3f7Guild Tales " .. (member.version or "") .. "|r"
     elseif member and member.hasAddon then
-        lines[#lines + 1] = "|cff808080Fish Tales " .. (member.version or "") .. (card and card.source ~= "api" and card.seen and (", card from " .. ns.Feed.Ago(card.seen)) or "") .. "|r"
+        lines[#lines + 1] = "|cff808080Guild Tales " .. (member.version or "") .. (card and card.source ~= "api" and card.seen and (", card from " .. ns.Feed.Ago(card.seen)) or "") .. "|r"
     elseif card and card.source ~= "api" and card.seen then
         lines[#lines + 1] = "|cff808080Card from " .. ns.Feed.Ago(card.seen) .. "|r"
     else
-        lines[#lines + 1] = "|cff808080No Fish Tales|r"
+        lines[#lines + 1] = "|cff808080No Guild Tales|r"
     end
     -- Gear and professions that came from Blizzard's site say so, and how old they are.
     if card and card.source == "api" then
@@ -570,7 +570,7 @@ local function SavePosition()
 end
 
 local function Build()
-    frame = Skin.Window("FishTalesProfileFrame", "Fish Tales  |cffa0a0a0Profile|r", WIDTH, HEIGHT, ICON)
+    frame = Skin.Window("GuildTalesProfileFrame", "Guild Tales  |cffa0a0a0Profile|r", WIDTH, HEIGHT, ICON)
     frame:SetScale(ns.settings.scale or 1)
     frame.onMoved = SavePosition
     local saved = ns.db.profileWindow

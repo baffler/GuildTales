@@ -1,4 +1,4 @@
--- Members: one record per guild member, whether or not they run Fish Tales.
+-- Members: one record per guild member, whether or not they run Guild Tales.
 --
 -- A record is merged from up to three sources:
 --   the guild roster   everyone: name, level, class, rank, zone, notes, online, last online
@@ -9,10 +9,10 @@
 -- This file is the only one that reads the roster and the guild info text. It also
 -- keeps a small snapshot of the roster in the saved data, per guild, so that what
 -- changed between two reads (and between two sessions) can be worked out:
---   FishTalesDB.roster[guild] = { at = time of the last full read, members = {
+--   GuildTalesDB.roster[guild] = { at = time of the last full read, members = {
 --       [key] = { name =, level =, rank =, class =, first =, last =, ver =, verAt =, gone = } } }
 --     key    the name in lower case      first  when this account first saw them
---     last   when they were last online  ver    the Fish Tales version they last said hello with
+--     last   when they were last online  ver    the Guild Tales version they last said hello with
 --     gone   when a full read first lacked them (they count as left a minute later)
 --
 -- A read is only trusted when it is full: the game reported at least one member, every
@@ -34,7 +34,7 @@ local LINK_KEYS = { discord = true, softres = true, addon = true }
 
 local rows = {}             -- [key] = the live roster row for a member
 local rowsGuild             -- the guild `rows` belongs to
-local info = { blocks = {}, links = {}, private = {} } -- the FT lines of the guild info text
+local info = { blocks = {}, links = {}, private = {} } -- the GT lines of the guild info text
 local listCache             -- the merged records, until something changes
 local rosterListeners = {}  -- fn(changes, context) after every roster read
 local changeListeners = {}  -- fn() when any record may have changed
@@ -82,7 +82,7 @@ local function Names(into, list)
     end
 end
 
--- Lines such as "FT officers: 3" or "FT discord: https://...". Only ranks the guild
+-- Lines such as "GT officers: 3" or "GT discord: https://...". Only ranks the guild
 -- trusts can edit the info text, and everyone can read it with no officer online.
 local function ReadInfoText()
     local fresh = { blocks = {}, links = {}, private = {} }
@@ -91,7 +91,8 @@ local function ReadInfoText()
     local ok, text = pcall(GetGuildInfoText)
     if not ok or ns.IsSecret(text) or type(text) ~= "string" then return end
     for line in (text .. "\n"):gmatch("(.-)\r?\n") do
-        local word, value = line:match("^%s*[Ff][Tt]%s+(%a+)%s*:%s*(.-)%s*$")
+        -- "FT" is how the lines were spelled when the addon was called Fish Tales.
+        local word, value = line:match("^%s*[GgFf][Tt]%s+(%a+)%s*:%s*(.-)%s*$")
         word = word and word:lower()
         if word == "officers" then
             local count = tonumber(value:match("^%d+"))
@@ -400,13 +401,13 @@ function Members.InfoBlocked(name)
     return info.blocks[Key(name)] == true
 end
 
--- Named in the guild info's "FT private:" line: no data from Blizzard's site is shown
+-- Named in the guild info's "GT private:" line: no data from Blizzard's site is shown
 -- for them.
 function Members.InfoPrivate(name)
     return info.private[Key(name)] == true
 end
 
--- Sorted, lower-case names from the "FT block:" line.
+-- Sorted, lower-case names from the "GT block:" line.
 function Members.InfoBlocks()
     local list = {}
     for name in pairs(info.blocks) do list[#list + 1] = name end
@@ -495,7 +496,7 @@ local function Record(key, row, m, peers)
         saidMain = saidMain, saidKin = saidKin,
         -- Filled in by GroupAlts: main (an alt's main, by name), mainFrom ("card",
         -- "note" or "mine") and alts (a main's alts, by name).
-        -- The Fish Tales version they last said hello with, and whether they run it now.
+        -- The Guild Tales version they last said hello with, and whether they run it now.
         version = (isMe and ns.VERSION) or (peer and peer.version ~= "?" and peer.version) or (m and m.ver) or nil,
         versionAt = m and m.verAt or nil,
         hasAddon = isMe or peer ~= nil or (m ~= nil and m.ver ~= nil),
@@ -641,7 +642,7 @@ function Members.Get(name)
     return listCache.byKey[Key(name)]
 end
 
--- Total, online, and how many have been seen with Fish Tales.
+-- Total, online, and how many have been seen with Guild Tales.
 function Members.Counts()
     local total, online, addon = 0, 0, 0
     for _, member in ipairs(Members.List()) do
@@ -652,7 +653,7 @@ function Members.Counts()
     return total, online, addon
 end
 
--- For /ft probe: what the roster reads have looked like this session.
+-- For /gt probe: what the roster reads have looked like this session.
 function Members.Debug()
     local s = Saved(false)
     local snapshot = 0

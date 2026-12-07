@@ -1,8 +1,8 @@
-# Fish Tales
+# Guild Tales
 
 A guild addon for **Pagle Fishing Co** on World of Warcraft: Forever.
 
-Fish Tales keeps the **Daily Catch**: a shared feed of what guildmates are up to.
+Guild Tales keeps the **Daily Catch**: a shared feed of what guildmates are up to.
 Each member's addon notices their own moments and tells the rest of the guild over
 the guild's hidden addon channel. There is no server or website.
 
@@ -15,7 +15,7 @@ the guild's hidden addon channel. There is no server or website.
 | Professions | A profession (Fishing included) reaches 75, 150, 225 or 300 |
 | Legacy | You complete a Legacy challenge that pays Legacy points |
 
-A member's own addon tells these. From 0.6, Fish Tales also watches the guild roster,
+A member's own addon tells these. From 0.6, Guild Tales also watches the guild roster,
 so a few tales are told about everyone, with or without the addon: level-ups, members
 joining or leaving, promotions, and someone coming back after 30 days or more. Each
 client works those out for itself from the game's roster; they are never sent on.
@@ -25,7 +25,7 @@ Daily Catch lists them on its Guild tab, beside Feed.
 ## What's in 0.5 ("Shipshape")
 
 A new look, put together from the game's own window pieces (the portrait frame, panel
-tabs, search box, sliders and red buttons) so Fish Tales sits alongside the character
+tabs, search box, sliders and red buttons) so Guild Tales sits alongside the character
 and collections windows. What guildmates share with each other is unchanged: 0.5 and
 0.4.1 work together.
 
@@ -42,11 +42,11 @@ and collections windows. What guildmates share with each other is unchanged: 0.5
   board shows your place, your count and how many of the crew are on it.
 - **Settings.** Sliders for the window and toast sizes, checkboxes for toasts, chat
   alerts and the minimap button.
-- Toasts, the Fish Tales tab on the Guild & Communities window and `/ft icons` use
+- Toasts, the Guild Tales tab on the Guild & Communities window and `/gt icons` use
   the same look.
 
 Upgrading sets the window back to 100% and the middle of the screen once, because the
-new window is larger. Settings or `/ft scale 130` changes the size after that.
+new window is larger. Settings or `/gt scale 130` changes the size after that.
 
 On a client that lacks one of the game's pieces, a plain stand-in is used instead.
 
@@ -72,7 +72,7 @@ back-filled. The week turns over on Tuesday 15:00 UTC. Numbers are self-reported
 the boards are for fun, not proof.
 
 **Settings tab.** Window size and toast size (80% to 200%), toasts, chat alerts, the
-minimap button and the loot filter. `/ft scale 130` sets the window size directly.
+minimap button and the loot filter. `/gt scale 130` sets the window size directly.
 
 ## What's in 0.3 ("Crew Manifest")
 
@@ -111,15 +111,36 @@ Catch-up needs at least one other member online with 0.2 or newer. Members still
 ## Install
 
 Copy this folder into the game's AddOns folder so that the path is
-`World of Warcraft\_forever_\Interface\AddOns\FishTales\FishTales.toc`,
+`World of Warcraft\_forever_\Interface\AddOns\GuildTales\GuildTales.toc`,
 then restart the game.
 
 While developing, link the folder instead of copying it, so edits here are live
 after a `/reload`:
 
 ```powershell
-New-Item -ItemType Junction -Path "F:\Games\World of Warcraft\_forever_\Interface\AddOns\FishTales" -Target "C:\Users\mattm\Documents\GitHub\FishTales"
+New-Item -ItemType Junction -Path "F:\Games\World of Warcraft\_forever_\Interface\AddOns\GuildTales" -Target "C:\Users\mattm\Documents\GitHub\FishTales"
 ```
+
+The folder in AddOns must be called `GuildTales`, the same as the TOC file. The folder
+it links to can keep any name.
+
+### Renamed from Fish Tales
+
+The addon was called Fish Tales while it was being tested. Guild Tales can't talk to
+those builds (the hidden channel's name changed with the addon's), so everyone in the
+guild moves over together:
+
+1. Quit the game. Delete the `FishTales` folder (or link) in AddOns and put `GuildTales`
+   there instead.
+2. To keep your feed, trophies and settings, copy two saved-data files to the new name,
+   in `World of Warcraft\_forever_\WTF\Account\<account>\`:
+   `SavedVariables\FishTales.lua` to `SavedVariables\GuildTales.lua`, and for each
+   character `<realm>\<character>\SavedVariables\FishTales.lua` to `GuildTales.lua`
+   beside it. Guild Tales picks the old tables up from the copies the first time it loads.
+3. The commands are now `/gt` and `/guildtales`. Lines in the guild info start with `GT`;
+   lines that still start with `FT` keep working.
+4. The companion app's data is read under its old name (`FishTales_Data`) and its new one
+   (`GuildTales_Data`), so the app can be updated whenever.
 
 New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 added `Moderation.lua` and `Icons.lua`; 0.5 adds `FeedUI.lua`; 0.6 adds `Members.lua`, `RosterUI.lua`, `ProfileUI.lua`, `MemberMenu.lua`, `Lookout.lua`, `Companion.lua` and `Relay.lua`, and drops `CrewUI.lua`; the crafting directory adds `Crafts.lua`, `CraftUI.lua` and `Tooltips.lua`) need a full game restart, not just
 a `/reload`.
@@ -135,47 +156,48 @@ re-sends them when someone logs in.
 The guild info text can hold two lines that need no officer online:
 
 ```
-FT officers: 2
-FT block: Name1, Name2
+GT officers: 2
+GT block: Name1, Name2
 ```
 
-`FT officers: 2` (the default) means the Guild Master and the rank below count as
+`GT officers: 2` (the default) means the Guild Master and the rank below count as
 officers. Members on 0.4.0 or older ignore all of this.
 
 ## Using it
 
-Click the fishing button on the minimap, or type `/ft`.
+Click the fishing button on the minimap, or type `/gt`.
 
-The Guild & Communities window also gets a Fish Tales tab (the fishing icon near the
+The Guild & Communities window also gets a Guild Tales tab (the fishing icon near the
 bottom of its right edge, apart from Blizzard's tabs) while your guild is selected. It shows the latest
-tales and the crew online, and its **Open Fish Tales** button opens the full window.
+tales and the crew online, and its **Open Guild Tales** button opens the full window.
 
 | Command | What it does |
 | --- | --- |
-| `/ft` | Open or close the Daily Catch |
-| `/ft roster`, `/ft trophies`, `/ft settings` | Open that page (`/ft crew` still opens the roster) |
-| `/ft crafting` | Open the Crafting page; `/ft crafting fishing` opens it on one profession (the start of the name is enough) |
-| `/ft tooltips` | Turn the "Can craft" line on item tooltips on or off |
-| `/ft profile Name` | Open a guildmate's profile window (your own without a name) |
-| `/ft away` | Show the "While you were away" summary again after closing it |
-| `/ft companion` | Say whether the companion app's data was found, how many sheets are held and who shared them, and who may share |
-| `/ft scale 130` | Window size in percent (80 to 200) |
-| `/ft chat` | Turn chat alerts for guildmates' tales on or off |
-| `/ft toasts` | Turn popup toasts on or off |
-| `/ft loot rare` / `/ft loot epic` | Lowest loot quality to show |
-| `/ft sync` | Ask the crew for the last week of tales again |
-| `/ft who` | Guildmates online with Fish Tales |
-| `/ft minimap` | Show or hide the minimap button |
-| `/ft test` | Show five sample tales and a sample toast (`/ft test off` removes them) |
-| `/ft test send` | Share a made-up tale with the guild to test sync (add `loot`, `level`, `prof` or `legacy` to pick the kind). Guildmates on 0.4.1 see it marked as a test until their next reload; it is never stored or caught up |
-| `/ft remove tests` | Take test tales (`/ft test send`) out of your feed |
-| `/ft mod` | Moderation: who counts as an officer, who's blocked, and the officer commands below |
-| `/ft mod wipe Name` | Officers: remove a member's tales, crew card and trophy counts for everyone |
-| `/ft mod block Name` / `unblock Name` | Officers: ignore a member's messages and hide their data, or stop |
-| `/ft mod log` | What officers have removed, and who did it |
-| `/ft clear` | Empty your copy of the feed (a sync won't bring those tales back) |
-| `/ft probe` | Report which game features this client supports |
-| `/ft icons` | Browse and search the game's icons; hover for details, click to copy an icon's file number (for development) |
+| `/gt` | Open or close the Daily Catch |
+| `/gt roster`, `/gt trophies`, `/gt settings` | Open that page (`/gt crew` still opens the roster) |
+| `/gt crafting` | Open the Crafting page; `/gt crafting fishing` opens it on one profession (the start of the name is enough) |
+| `/gt tooltips` | Turn the "Can craft" line on item tooltips on or off |
+| `/gt profile Name` | Open a guildmate's profile window (your own without a name) |
+| `/gt away` | Show the "While you were away" summary again after closing it |
+| `/gt companion` | Say whether the companion app's data was found, how many sheets are held and who shared them, and who may share |
+| `/gt scale 130` | Window size in percent (80 to 200) |
+| `/gt chat` | Turn chat alerts for guildmates' tales on or off |
+| `/gt toasts` | Turn popup toasts on or off |
+| `/gt loot rare` / `/gt loot epic` | Lowest loot quality to show |
+| `/gt sync` | Ask the crew for the last week of tales again |
+| `/gt who` | Guildmates online with Guild Tales |
+| `/gt minimap` | Show or hide the minimap button |
+| `/gt test` | Show five sample tales and a sample toast (`/gt test off` removes them) |
+| `/gt test send` | Share a made-up tale with the guild to test sync (add `loot`, `level`, `prof` or `legacy` to pick the kind). Guildmates on 0.4.1 see it marked as a test until their next reload; it is never stored or caught up |
+| `/gt remove tests` | Take test tales (`/gt test send`) out of your feed |
+| `/gt mod` | Moderation: who counts as an officer, who's blocked, and the officer commands below |
+| `/gt mod wipe Name` | Officers: remove a member's tales, crew card and trophy counts for everyone |
+| `/gt mod block Name` / `unblock Name` | Officers: ignore a member's messages and hide their data, or stop |
+| `/gt mod log` | What officers have removed, and who did it |
+| `/gt clear` | Empty your copy of the feed (a sync won't bring those tales back) |
+| `/gt probe` | Report which game features this client supports |
+| `/gt probe recipes` | Report what the game says about your character's recipes (for development) |
+| `/gt icons` | Browse and search the game's icons; hover for details, click to copy an icon's file number (for development) |
 
 In the window: the tabs along the bottom switch between Daily Catch, Roster and Trophies,
 and the cog in the top right opens Settings (click it again to go back). On the Daily
@@ -195,39 +217,39 @@ the guild's crest, message of the day and links. For link buttons, an officer ad
 like these to the guild info:
 
 ```
-FT discord: https://discord.gg/...
-FT softres: https://...
-FT addon: https://...
+GT discord: https://discord.gg/...
+GT softres: https://...
+GT addon: https://...
 ```
 
 A link button opens a small box to copy the address from, because the game can't open
 a web browser.
 
-The **Alts** button beside the filters lists each alt right under its main. Fish Tales
+The **Alts** button beside the filters lists each alt right under its main. Guild Tales
 learns who is whose alt in two ways. With the addon: pick **My main** in Settings (General,
 under Roster). Each click picks the next of your characters in this guild; a character
 joins that list the first time it logs in with 0.6. Picking a main tells guildmates with
-Fish Tales which of the guild's characters are yours, and they see them grouped once the
+Guild Tales which of the guild's characters are yours, and they see them grouped once the
 main has logged in too. Without the addon: a guild note such as `alt of Name`,
 `alt: Name` or `Name's alt`. A first name is enough when only one member has it.
 
-If you run the Fish Tales Companion app (a separate Windows program, see the roadmap
+If you run the Guild Tales Companion app (a separate Windows program, see the roadmap
 below), the roster and the profile window also show gear and professions for members
 without the addon, taken from Blizzard's website and marked "from Blizzard's site" with
 their age. A member's own crew card is used instead whenever it is at least as new.
-Members named on an `FT private: Name1, Name2` line in the guild info are left out, as
+Members named on a `GT private: Name1, Name2` line in the guild info are left out, as
 are characters whose profile Blizzard doesn't show.
 
-One member running the app is enough for the guild. Fish Tales passes these sheets on to
+One member running the app is enough for the guild. Guild Tales passes these sheets on to
 guildmates who have the addon, but only from ranks the guild trusts, because nobody else
 can check what came from Blizzard's site:
 
 ```
-FT companion: 2
+GT companion: 2
 ```
 
 That line in the guild info means the top two ranks may share. Without it, the officer
-ranks may (`FT officers`); `FT companion: 0` switches sharing off, and then each member
+ranks may (`GT officers`); `GT companion: 0` switches sharing off, and then each member
 sees only what their own app wrote. A trusted member who was sent the sheets passes them
 on too, so they keep moving while the member with the app is offline. A shared sheet is
 marked "shared by Name" and never replaces a member's own crew card.
@@ -236,7 +258,7 @@ Nothing is sent that wasn't asked for. A trusted member says in one message what
 hold; a guildmate missing some of it asks for exactly those sheets, and they arrive at
 about one message a second. For a guild of 36, known recipes and their names included,
 that is about 270 messages over six minutes the first time, and one message per login
-after that until someone's gear, level, professions or recipes change. `/ft companion`
+after that until someone's gear, level, professions or recipes change. `/gt companion`
 says what was loaded, what is held and who shared it.
 
 The **Crafting** page (built for 0.8) is the guild's professions in three columns:
@@ -270,7 +292,7 @@ green. The item is tied to a recipe by name, because Blizzard's site and the gam
 recipes differently: a recipe is nearly always named after what it makes, a bar finds
 its "Smelt" recipe, and an enchant shows only on its formula. An item whose recipe is
 named something else gets no line. Nothing is added during a fight. Settings (General,
-"Item tooltips") or `/ft tooltips` switches the lines off.
+"Item tooltips") or `/gt tooltips` switches the lines off.
 
 When you log in (also in progress for 0.6), one toast sums up what changed in the guild
 since you last played: who levelled, joined, left, changed rank or came back after a
@@ -282,7 +304,7 @@ Drag the window by its title bar; Escape closes it.
 
 ## Testing with a guildmate
 
-1. Both log in. Within about ten seconds `/ft who` should list each other.
+1. Both log in. Within about ten seconds `/gt who` should list each other.
 2. One of you loots a rare item or gains a level: the other should get a toast, a
    chat line and a new row in the window.
 3. Press **Nice catch!** on that row: the first player should get a toast.
@@ -298,7 +320,7 @@ Drag the window by its title bar; Escape closes it.
 | `Comms.lua` | Guild sync: wire format, send queue, catch-up, validation of what arrives |
 | `Trackers.lua` | Detects your own loot, levels, profession milestones, Legacy challenges |
 | `Crew.lua` | Crew cards: reads your character, shares the card, stores others'; your characters and your main |
-| `Companion.lua` | Reads and checks the companion app's data (the `FishTales_Data` addon folder) and keeps one sheet per member, its own or shared, with their known recipes, and the recipes' names |
+| `Companion.lua` | Reads and checks the companion app's data (the `GuildTales_Data` addon folder, or `FishTales_Data` from an app built before the rename) and keeps one sheet per member, its own or shared, with their known recipes, and the recipes' names |
 | `Relay.lua` | Passes those sheets between guildmates: who is trusted, what is offered, asked for and sent |
 | `Crafts.lua` | The crafting directory's data: each profession's members by skill, each recipe's crafters |
 | `CraftUI.lua` | The Crafting page: professions, who is highest in each, recipes and who can make them |
@@ -315,18 +337,18 @@ Drag the window by its title bar; Escape closes it.
 | `Toast.lua` | Popup toasts |
 | `FeedUI.lua` | The Daily Catch page, and the tale rows the guild window tab also uses |
 | `UI.lua` | The window itself: title bar, header, bottom tabs, switching pages |
-| `GuildTab.lua` | The Fish Tales tab on the Guild & Communities window |
+| `GuildTab.lua` | The Guild Tales tab on the Guild & Communities window |
 | `Minimap.lua` | Minimap button and unread count |
 | `Moderation.lua` | Officer removals and blocks, checked against the sender's guild rank (which it gets from `Members.lua`) |
-| `Probe.lua` | `/ft probe` |
-| `Icons.lua` | `/ft icons`, the icon browser |
+| `Probe.lua` | `/gt probe` |
+| `Icons.lua` | `/gt icons`, the icon browser |
 
 ## Roadmap
 
 1. **0.1 First Cast** - live feed, window, minimap button (done)
 2. **0.2 Stocked Pond** - catch-up for missed tales, toasts, "Nice catch!" (done)
 3. **0.3 Crew Manifest** - each member's gear, 3D model and professions (done)
-4. **0.4 Trophy Wall** - leaderboards, weekly rankings, settings, the Fish Tales tab on
+4. **0.4 Trophy Wall** - leaderboards, weekly rankings, settings, the Guild Tales tab on
    the Guild & Communities window, officer moderation (done)
 5. **0.5 Shipshape** - the new look: bigger window, bottom tabs, search, cards (this version)
 6. **0.6 All Hands** - a roster of the whole guild, a profile window, level-ups for everyone,
@@ -337,6 +359,6 @@ Drag the window by its title bar; Escape closes it.
    tried in game), guild goals, fishing extras
 
 A companion app (a Windows tray app that pulls guild data from Blizzard's web API) is
-being built as its own project, `FishTalesCompanion`.
+being built as its own project, `FishTalesCompanion` (not renamed yet).
 
 [ROADMAP.md](ROADMAP.md) lists everything planned in detail.

@@ -394,7 +394,7 @@ function CraftUI.Refresh()
     end
     if total == 0 then
         recipeList:SetEmptyText(prof and ("No " .. prof.name .. " recipes are known.")
-            or "No recipes are known yet. They come from the Fish Tales Companion app, shared by an officer who runs it.")
+            or "No recipes are known yet. They come from the Guild Tales Companion app, shared by an officer who runs it.")
     else
         recipeList:SetEmptyText("No recipe or member matches.")
     end

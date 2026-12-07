@@ -1,4 +1,4 @@
--- The Roster page: everyone in the guild, whether or not they run Fish Tales.
+-- The Roster page: everyone in the guild, whether or not they run Guild Tales.
 --
 -- A header card shows the guild's crest, how many members are on, the message of the
 -- day and the guild's links. Under it are a search box and filters, then the list:
@@ -30,7 +30,7 @@ local COLUMNS = {
     { key = "zone", label = "Zone", width = 150 },
     { key = "profs", label = "Professions", width = 100, sort = false },
     { key = "last", label = "Last seen", width = 86 },
-    { key = "addon", label = "Fish Tales", width = 70 },
+    { key = "addon", label = "Guild Tales", width = 70 },
 }
 do
     local x = NAME_X
@@ -42,7 +42,7 @@ end
 
 local ADDON_FILTERS = {
     { label = "All" },
-    { label = "With Fish Tales", key = "with" },
+    { label = "With Guild Tales", key = "with" },
     { label = "Without", key = "without" },
 }
 
@@ -221,13 +221,13 @@ local function RowEnter(row)
     if member.isMe then
         GameTooltip:AddLine("This is you", 0.5, 0.5, 0.5)
     elseif member.addonOnline then
-        GameTooltip:AddLine("Running Fish Tales " .. (member.version or ""), 0.31, 0.76, 0.97)
+        GameTooltip:AddLine("Running Guild Tales " .. (member.version or ""), 0.31, 0.76, 0.97)
     elseif member.hasAddon then
-        local line = "Has Fish Tales " .. (member.version or "")
+        local line = "Has Guild Tales " .. (member.version or "")
         if card and member.cardFrom == "card" and card.seen then line = line .. ", card from " .. ns.Feed.Ago(card.seen) end
         GameTooltip:AddLine(line, 0.5, 0.5, 0.5)
     else
-        GameTooltip:AddLine("Doesn't have Fish Tales", 0.5, 0.5, 0.5)
+        GameTooltip:AddLine("Doesn't have Guild Tales", 0.5, 0.5, 0.5)
     end
     if card and member.cardFrom == "api" then
         GameTooltip:AddLine("Professions from Blizzard's site, as of " .. ns.Feed.Ago(card.seen)
@@ -442,7 +442,7 @@ local function FillHeader(total)
         local _, online, addon = ns.Members.Counts()
         view.counts:SetText("|cffffffff" .. total .. "|r " .. (total == 1 and "member" or "members")
             .. "   |cff40e659" .. online .. "|r online"
-            .. "   |cff4fc3f7" .. addon .. "|r with Fish Tales")
+            .. "   |cff4fc3f7" .. addon .. "|r with Guild Tales")
         local motd = ns.Members.Motd()
         view.motd:SetText(motd ~= "" and motd or "|cff808080No message of the day|r")
     end
@@ -714,10 +714,10 @@ function RosterUI.Build(parent)
     noLinks:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
         GameTooltip:SetText("Guild links", 1, 0.82, 0)
-        GameTooltip:AddLine("An officer can add lines like these to the guild info, and everyone with Fish Tales gets a button for each:", 1, 1, 1, true)
-        GameTooltip:AddLine("FT discord: https://discord.gg/...", 0.31, 0.76, 0.97)
-        GameTooltip:AddLine("FT softres: https://...", 0.31, 0.76, 0.97)
-        GameTooltip:AddLine("FT addon: https://...", 0.31, 0.76, 0.97)
+        GameTooltip:AddLine("An officer can add lines like these to the guild info, and everyone with Guild Tales gets a button for each:", 1, 1, 1, true)
+        GameTooltip:AddLine("GT discord: https://discord.gg/...", 0.31, 0.76, 0.97)
+        GameTooltip:AddLine("GT softres: https://...", 0.31, 0.76, 0.97)
+        GameTooltip:AddLine("GT addon: https://...", 0.31, 0.76, 0.97)
         GameTooltip:AddLine("A web address in the message of the day is picked up too.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
@@ -764,7 +764,7 @@ function RosterUI.Build(parent)
         Changed()
     end)
     alts:SetPoint("LEFT", near, "RIGHT", 6, 0)
-    Skin.Tip(alts, "Group alts", "Lists each alt right under its main. Fish Tales knows an alt from a main picked in Settings, or from a guild note like \"alt of Name\".", "ANCHOR_TOP")
+    Skin.Tip(alts, "Group alts", "Lists each alt right under its main. Guild Tales knows an alt from a main picked in Settings, or from a guild note like \"alt of Name\".", "ANCHOR_TOP")
     view.alts = alts
 
     local addons = Skin.Segmented(view, ADDON_FILTERS, function(key)

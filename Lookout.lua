@@ -194,7 +194,7 @@ function Lookout.DismissAway()
     Notify()
 end
 
--- /ft away: brings a closed summary back. Returns false when there is none to show.
+-- /gt away: brings a closed summary back. Returns false when there is none to show.
 function Lookout.ShowAway()
     local record = ns.db and ns.db.away
     if type(record) == "table" then record.dismissed = nil end
@@ -212,7 +212,7 @@ local function Announce()
         ns.UI.Show()
         ns.UI.SetView("feed")
     end)
-    if ns.settings.chat then ns.Print(text .. ". The Daily Catch (/ft) has the list.") end
+    if ns.settings.chat then ns.Print(text .. ". The Daily Catch (/gt) has the list.") end
 end
 
 ---------------------------------------------------------------------------

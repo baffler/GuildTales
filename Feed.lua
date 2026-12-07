@@ -37,7 +37,7 @@ local QUALITY_HEX = {
 local GOLD = "|cffffd100"
 
 local ICON_UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
-local ICON_LEVEL = 1386545 -- a golden figure with raised arms (file number, picked with /ft icons)
+local ICON_LEVEL = 1386545 -- a golden figure with raised arms (file number, picked with /gt icons)
 local ICON_PROF = "Interface\\Icons\\Trade_Fishing"
 local ICON_LEGACY = "Interface\\Icons\\INV_Misc_Book_09"
 local ICON_JOIN = "Interface\\Icons\\INV_Misc_GroupNeedMore"
@@ -73,7 +73,7 @@ function Feed.Init()
     local feed = ns.db.feed
     for i = #feed, 1, -1 do
         local tale = feed[i]
-        -- Test tales (/ft test send) are only for the session they arrive in.
+        -- Test tales (/gt test send) are only for the session they arrive in.
         if type(tale) ~= "table" or type(tale.kind) ~= "string" or type(tale.who) ~= "string" or tale.test then
             table.remove(feed, i)
         end
@@ -141,7 +141,7 @@ function Feed.Add(tale, quiet)
     return true
 end
 
--- Clearing remembers every tale it drops, so /ft sync can't refill the feed with them.
+-- Clearing remembers every tale it drops, so /gt sync can't refill the feed with them.
 function Feed.Clear()
     local now = time()
     for id in pairs(byId) do ns.db.removed[id] = now end
@@ -340,7 +340,7 @@ function Feed.Ago(t)
 end
 
 ---------------------------------------------------------------------------
--- Sample tales for /ft test
+-- Sample tales for /gt test
 ---------------------------------------------------------------------------
 
 -- Returns how many sample tales were removed.
@@ -348,7 +348,7 @@ function Feed.RemoveSamples()
     return Feed.RemoveWhere(function(tale) return tale.sample end)
 end
 
--- Replaces any earlier samples, so running /ft test twice doesn't pile them up.
+-- Replaces any earlier samples, so running /gt test twice doesn't pile them up.
 function Feed.AddSamples()
     Feed.RemoveSamples()
     local g = ns.GuildName()
@@ -369,7 +369,7 @@ function Feed.AddSamples()
     -- One toast, so the popup can be seen without waiting for a guildmate.
     local last = samples[#samples]
     ns.Toast.Show(Feed.Icon(last), Feed.Line(last))
-    ns.Print("showing 5 sample tales. /ft test off removes them.")
+    ns.Print("showing 5 sample tales. /gt test off removes them.")
 end
 
 ---------------------------------------------------------------------------

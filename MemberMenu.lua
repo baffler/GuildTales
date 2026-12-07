@@ -35,11 +35,11 @@ function MemberMenu.Copy(title, text)
         ns.Print(title .. ": " .. text)
         return
     end
-    if not StaticPopupDialogs.FISHTALES_COPY then
+    if not StaticPopupDialogs.GUILDTALES_COPY then
         local function Box(dialog)
             return (dialog.GetEditBox and dialog:GetEditBox()) or dialog.editBox or dialog.EditBox
         end
-        StaticPopupDialogs.FISHTALES_COPY = {
+        StaticPopupDialogs.GUILDTALES_COPY = {
             text = "%s\n\nPress Ctrl+C to copy, then Escape.",
             button1 = CLOSE or "Close",
             hasEditBox = true,
@@ -58,7 +58,7 @@ function MemberMenu.Copy(title, text)
             hideOnEscape = true,
         }
     end
-    StaticPopup_Show("FISHTALES_COPY", title, nil, text)
+    StaticPopup_Show("GUILDTALES_COPY", title, nil, text)
 end
 
 function MemberMenu.CopyName(name)
@@ -71,9 +71,9 @@ local function Confirm(question, command)
         ns.Mod.Command(command)
         return
     end
-    if not StaticPopupDialogs.FISHTALES_MOD_CONFIRM then
-        StaticPopupDialogs.FISHTALES_MOD_CONFIRM = {
-            text = "%s\n\nThe moderation log (/ft mod log) records that you did it.",
+    if not StaticPopupDialogs.GUILDTALES_MOD_CONFIRM then
+        StaticPopupDialogs.GUILDTALES_MOD_CONFIRM = {
+            text = "%s\n\nThe moderation log (/gt mod log) records that you did it.",
             button1 = YES or "Yes",
             button2 = CANCEL or "Cancel",
             OnAccept = function(_, data) ns.Mod.Command(data) end,
@@ -82,7 +82,7 @@ local function Confirm(question, command)
             hideOnEscape = true,
         }
     end
-    StaticPopup_Show("FISHTALES_MOD_CONFIRM", question, nil, command)
+    StaticPopup_Show("GUILDTALES_MOD_CONFIRM", question, nil, command)
 end
 
 ---------------------------------------------------------------------------
@@ -117,8 +117,8 @@ function MemberMenu.Show(owner, name)
             if ns.Mod.IsBlocked(name) then
                 root:CreateButton("Unblock", function() ns.Mod.Command("unblock " .. name) end)
             else
-                root:CreateButton("Block their Fish Tales data", function()
-                    Confirm("Block " .. name .. "?\n\nEveryone's Fish Tales ignores their tales, card and trophy counts until an officer unblocks them.", "block " .. name)
+                root:CreateButton("Block their Guild Tales data", function()
+                    Confirm("Block " .. name .. "?\n\nEveryone's Guild Tales ignores their tales, card and trophy counts until an officer unblocks them.", "block " .. name)
                 end)
             end
             root:CreateButton("Remove everything from them", function()
@@ -156,7 +156,7 @@ local function AddToGameMenu(_, root, context)
     local member = MemberFor(context)
     if not member then return end
     root:CreateDivider()
-    root:CreateTitle("Fish Tales")
+    root:CreateTitle("Guild Tales")
     root:CreateButton("View profile", function() ns.ProfileUI.Show(member.name) end)
     root:CreateButton("Copy name", function() MemberMenu.CopyName(member.name) end)
 end

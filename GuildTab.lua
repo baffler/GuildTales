@@ -1,4 +1,4 @@
--- A Fish Tales tab on the Guild & Communities window, near the bottom of its right edge
+-- A Guild Tales tab on the Guild & Communities window, near the bottom of its right edge
 -- (apart from Blizzard's tabs). It shows the latest tales and the crew online, with a button that opens
 -- the full Daily Catch.
 --
@@ -240,7 +240,7 @@ function GuildTab.Refresh()
     panel.list:SetItems(visible)
 
     local crew = #ns.Comms.Peers()
-    panel.subtitle:SetText("The Daily Catch  -  crew online with Fish Tales: " .. (crew + 1))
+    panel.subtitle:SetText("The Daily Catch  -  crew online with Guild Tales: " .. (crew + 1))
 end
 
 ---------------------------------------------------------------------------
@@ -258,10 +258,10 @@ local function OpenFullWindow()
 end
 
 local function BuildTab(cf)
-    local ok, button = pcall(CreateFrame, "CheckButton", "FishTalesCommunitiesTab", cf, "CommunitiesFrameTabTemplate")
+    local ok, button = pcall(CreateFrame, "CheckButton", "GuildTalesCommunitiesTab", cf, "CommunitiesFrameTabTemplate")
     if not ok or not button then
         -- Hand-built copy of the spellbook-style side tab.
-        button = CreateFrame("CheckButton", "FishTalesCommunitiesTab", cf)
+        button = CreateFrame("CheckButton", "GuildTalesCommunitiesTab", cf)
         local back = button:CreateTexture(nil, "BACKGROUND")
         back:SetTexture("Interface\\SpellBook\\SpellBook-SkillLineTab")
         back:SetSize(64, 64)
@@ -287,7 +287,7 @@ local function BuildTab(cf)
     end)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Fish Tales", 1, 1, 1)
+        GameTooltip:SetText("Guild Tales", 1, 1, 1)
         GameTooltip:AddLine("The guild's Daily Catch", 1, 1, 1)
         GameTooltip:Show()
     end)
@@ -317,16 +317,16 @@ local function BuildPanel(cf)
 
     local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 8, -1)
-    title:SetText("Fish Tales")
+    title:SetText("Guild Tales")
 
     local subtitle = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
     subtitle:SetTextColor(0.8, 0.8, 0.8)
     p.subtitle = subtitle
 
-    local open = Skin.Button(p, "Open Fish Tales", nil, 24, OpenFullWindow)
+    local open = Skin.Button(p, "Open Guild Tales", nil, 24, OpenFullWindow)
     open:SetPoint("TOPRIGHT", p, "TOPRIGHT", -PAD, -PAD - 3)
-    Skin.Tip(open, "Open the full Fish Tales window", "Crew, Trophies and Settings live there too.")
+    Skin.Tip(open, "Open the full Guild Tales window", "Crew, Trophies and Settings live there too.")
 
     local rule = Skin.Divider(p)
     rule:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -(PAD + HEADER_H + 2))
@@ -339,7 +339,7 @@ local function BuildPanel(cf)
     list:SetPoint("TOPLEFT", p, "TOPLEFT", PAD - 4, -(PAD + HEADER_H + 8))
     list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -(PAD - 4), PAD - 4)
     list.wheel = 2
-    list:SetEmptyText("No tales yet. Cast a line!\n\nWhen a guildmate running Fish Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
+    list:SetEmptyText("No tales yet. Cast a line!\n\nWhen a guildmate running Guild Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
     p.list = list
 
     p:SetScript("OnShow", function()

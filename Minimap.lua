@@ -40,7 +40,7 @@ end
 
 local function Tooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("Fish Tales", 1, 1, 1)
+    GameTooltip:SetText("Guild Tales", 1, 1, 1)
     if unread > 0 then
         GameTooltip:AddLine(unread .. " new " .. (unread == 1 and "tale" or "tales"), 1, 0.82, 0)
     end
@@ -51,7 +51,7 @@ end
 
 local function Build()
     if not Minimap then return end
-    button = CreateFrame("Button", "FishTalesMinimapButton", Minimap)
+    button = CreateFrame("Button", "GuildTalesMinimapButton", Minimap)
     button:SetSize(31, 31)
     button:SetFrameStrata("MEDIUM")
     button:SetFrameLevel(8)

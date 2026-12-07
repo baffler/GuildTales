@@ -1,4 +1,4 @@
--- /ft icons: a browser for every icon the game offers macros, for picking icons while
+-- /gt icons: a browser for every icon the game offers macros, for picking icons while
 -- developing. Search by file number, by icon name, or by a spell or item the game
 -- knows; hover an icon for its details; click one to get it in a box you can copy.
 --
@@ -297,7 +297,7 @@ local function Build()
     local gridW, gridH = COLS * CELL, ROWS * CELL
     local cardW = INSET + gridW + 4 + BAR_W + INSET
     local cardH = INSET + gridH + INSET
-    window = Skin.Window("FishTalesIconsFrame", "Fish Tales icons", EDGE + cardW + EDGE,
+    window = Skin.Window("GuildTalesIconsFrame", "Guild Tales icons", EDGE + cardW + EDGE,
         TOP + SEARCH_H + 8 + cardH + 8 + FOOTER_H + 14, "Interface\\Icons\\Trade_Fishing")
     window:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     window:SetFrameStrata("DIALOG")

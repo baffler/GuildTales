@@ -170,7 +170,7 @@ local function OnAchievement(achievementID, alreadyEarned)
 end
 
 ---------------------------------------------------------------------------
--- Test tales (/ft test send): made-up, but told and shared exactly like real ones
+-- Test tales (/gt test send): made-up, but told and shared exactly like real ones
 ---------------------------------------------------------------------------
 
 local TEST_KINDS = { "loot", "level", "prof", "legacy" }
