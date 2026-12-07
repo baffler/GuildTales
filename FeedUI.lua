@@ -1,5 +1,6 @@
--- The Daily Catch page: the guild's tales, newest first. Its rows are shared with the
--- Fish Tales tab on the Guild & Communities window.
+-- The Daily Catch page: a search box and filters, a strip of numbers about the guild's
+-- week, and the tales themselves, newest first under a heading for each day. The tale
+-- rows are shared with the Fish Tales tab on the Guild & Communities window.
 local ADDON, ns = ...
 
 local FeedUI = {}
@@ -8,6 +9,8 @@ ns.FeedUI = FeedUI
 local Skin = ns.Skin
 
 local ROW_H = 44
+local DAY_H = 30    -- a day's heading in the list
+local STRIP_H = 58  -- the strip of numbers
 
 local KINDS = {
     { label = "All" },
@@ -21,9 +24,13 @@ local LOOT = {
     { label = "Epic and better", key = 4 },
 }
 
+-- What the search box looks through.
+local SEARCHED = { "who", "name", "prof" }
+
 local view, list
-local visible = {}
+local items = {}   -- what the list shows: { header =, count = } or { tale =, stripe =, clock = }
 local filterKind = nil
+local search = ""
 local ticker
 
 ---------------------------------------------------------------------------
@@ -150,7 +157,9 @@ local function NewRow(parent, index)
     return row
 end
 
-local function FillRow(row, tale)
+-- `clock` shows the time of day ("21:14") instead of how long ago, for tales listed
+-- under a day's heading.
+local function FillRow(row, tale, clock)
     row.tale = tale
     row.icon:SetIcon(ns.Feed.Icon(tale))
     -- Loot gets its quality colour around the icon, as in your bags.
@@ -162,7 +171,7 @@ local function FillRow(row, tale)
     end
     row.line:SetText(ns.Feed.Line(tale))
 
-    local when = ns.Feed.Ago(tale.t)
+    local when = clock and date("%H:%M", tale.t or 0) or ns.Feed.Ago(tale.t)
     if tale.own then when = when .. "  -  you" end
     if tale.test then when = when .. "  -  test" end
     local cheers = type(tale.cheers) == "table" and #tale.cheers or 0
@@ -189,22 +198,166 @@ FeedUI.NewRow = NewRow
 FeedUI.FillRow = FillRow
 
 ---------------------------------------------------------------------------
+-- The list: tales under a heading for each day
+---------------------------------------------------------------------------
+
+local function DayKey(t)
+    return date("%Y%m%d", t or 0)
+end
+
+local function DayName(key, t, today, yesterday)
+    if key == today then return "Today" end
+    if key == yesterday then return "Yesterday" end
+    return date("%A, %d %B", t or 0)
+end
+
+local function Matches(tale, needle)
+    if not needle then return true end
+    for i = 1, #SEARCHED do
+        local value = tale[SEARCHED[i]]
+        if type(value) == "string" and value:lower():find(needle, 1, true) then return true end
+    end
+    if tale.kind == "level" and ("level " .. tostring(tale.level)):find(needle, 1, true) then return true end
+    return false
+end
+
+-- Fills `items` from the feed; returns how many tales are in it.
+local function Gather()
+    wipe(items)
+    local needle = search ~= "" and search:lower() or nil
+    local today, yesterday = DayKey(time()), DayKey(time() - 86400)
+    local feed = ns.db.feed
+    local lastDay, heading
+    local tales = 0
+    for i = 1, #feed do
+        local tale = feed[i]
+        if ns.Feed.Visible(tale, filterKind) and Matches(tale, needle) then
+            local day = DayKey(tale.t)
+            if day ~= lastDay then
+                lastDay = day
+                heading = { header = DayName(day, tale.t, today, yesterday), count = 0 }
+                items[#items + 1] = heading
+            end
+            heading.count = heading.count + 1
+            items[#items + 1] = { tale = tale, stripe = heading.count % 2 == 0, clock = day ~= today }
+            tales = tales + 1
+        end
+    end
+    return tales
+end
+
+local function ItemHeight(item)
+    return item.header and DAY_H or ROW_H
+end
+
+-- One slot in the list: it can show a day's heading or a tale.
+local function NewSlot(parent)
+    local slot = CreateFrame("Frame", nil, parent)
+
+    local stripe = slot:CreateTexture(nil, "BACKGROUND")
+    stripe:SetAllPoints()
+    stripe:SetColorTexture(1, 1, 1, 0.03)
+    slot.stripe = stripe
+
+    local taleRow = NewRow(slot, 1)
+    taleRow:SetAllPoints(slot)
+    slot.taleRow = taleRow
+
+    local day = slot:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    day:SetPoint("BOTTOMLEFT", slot, "BOTTOMLEFT", 6, 8)
+    slot.day = day
+    local dayCount = slot:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    dayCount:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -8, 8)
+    slot.dayCount = dayCount
+    local rule = Skin.Divider(slot)
+    rule:SetPoint("BOTTOMLEFT", slot, "BOTTOMLEFT", 2, 3)
+    rule:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -2, 3)
+    slot.rule = rule
+    return slot
+end
+
+local function FillSlot(slot, item)
+    local heading = item.header ~= nil
+    slot.day:SetShown(heading)
+    slot.dayCount:SetShown(heading)
+    slot.rule:SetShown(heading)
+    if heading then
+        slot.stripe:Hide()
+        slot.taleRow.tale = nil
+        slot.taleRow:Hide()
+        slot.day:SetText(item.header)
+        slot.dayCount:SetText(item.count == 1 and "1 tale" or (item.count .. " tales"))
+    else
+        slot.stripe:SetShown(item.stripe)
+        FillRow(slot.taleRow, item.tale, item.clock)
+    end
+end
+
+---------------------------------------------------------------------------
+-- The strip of numbers
+---------------------------------------------------------------------------
+
+local function NewStat(parent, label)
+    local stat = CreateFrame("Frame", nil, parent)
+    local value = stat:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    if GameFontHighlightHuge then value:SetFontObject(GameFontHighlightHuge) end
+    value:SetPoint("TOP", stat, "TOP", 0, -10)
+    value:SetWordWrap(false)
+    stat.value = value
+    local text = stat:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    text:SetPoint("BOTTOM", stat, "BOTTOM", 0, 10)
+    text:SetText(label)
+    return stat
+end
+
+local function FillStats()
+    local today = DayKey(time())
+    local week = ns.Stats.Week()
+    local talesToday, cheers = 0, 0
+    local feed = ns.db.feed
+    for i = 1, #feed do
+        local tale = feed[i]
+        if ns.Feed.Visible(tale, nil) then
+            if DayKey(tale.t) == today then talesToday = talesToday + 1 end
+            if type(tale.cheers) == "table" and ns.Stats.Week(tale.t) == week then
+                cheers = cheers + #tale.cheers
+            end
+        end
+    end
+    local stats = view.stats
+    stats[1].value:SetText(talesToday)
+    stats[2].value:SetText(ns.GuildName() and (#ns.Comms.Peers() + 1) or 0)
+    stats[3].value:SetText(cheers)
+
+    -- The Master Angler board, this week.
+    local top = ns.Stats.Board(ns.Stats.BOARDS[1], true)[1]
+    if top then
+        stats[4].value:SetText("|c" .. ns.ClassHex(top.class) .. top.name .. "|r")
+    else
+        stats[4].value:SetText("|cff808080Nobody yet|r")
+    end
+    stats[4].top = top
+end
+
+---------------------------------------------------------------------------
 -- Refresh
 ---------------------------------------------------------------------------
 
 function FeedUI.Refresh()
     if not view or not view:IsVisible() then return end
 
-    wipe(visible)
-    local feed = ns.db.feed
-    for i = 1, #feed do
-        if ns.Feed.Visible(feed[i], filterKind) then visible[#visible + 1] = feed[i] end
+    local tales = Gather()
+    if tales == 0 and (search ~= "" or filterKind) then
+        list:SetEmptyText("No tales match.")
+    else
+        list:SetEmptyText("No tales yet. Cast a line!\n\nWhen you or a guildmate running Fish Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
     end
-    list:SetItems(visible)
+    list:SetItems(items)
+    FillStats()
 
     view.kinds:Select(filterKind)
     view.loot:Select((ns.settings.minLoot or 3) >= 4 and 4 or 3)
-    view.count:SetText(#visible == 1 and "1 tale" or (#visible .. " tales"))
+    view.count:SetText(tales == 1 and "1 tale" or (tales .. " tales"))
 end
 
 ---------------------------------------------------------------------------
@@ -222,12 +375,71 @@ function FeedUI.Build(parent)
     tabs:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
     tabs:SetTabs({ { key = "feed", label = "Feed" } })
 
+    -- At the right end of the tab strip, clear of the stone's corner ornaments.
+    local count = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    count:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
+    view.count = count
+
+    -- The strip of numbers, in four equal columns.
+    local strip = Skin.Card(view)
+    strip:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -8)
+    strip:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -8)
+    strip:SetHeight(STRIP_H)
+    view.stats = {
+        NewStat(strip, "tales today"),
+        NewStat(strip, "crew online"),
+        NewStat(strip, "nice catches this week"),
+        NewStat(strip, "top angler this week"),
+    }
+    for i = 2, #view.stats do
+        local split = strip:CreateTexture(nil, "ARTWORK")
+        split:SetWidth(1)
+        split:SetPoint("TOPLEFT", view.stats[i], "TOPLEFT", 0, -10)
+        split:SetPoint("BOTTOMLEFT", view.stats[i], "BOTTOMLEFT", 0, 10)
+        split:SetColorTexture(1, 1, 1, 0.10)
+    end
+    local function PlaceStats(_, width)
+        if type(width) ~= "number" or width <= 0 then return end
+        local column = width / #view.stats
+        for i, stat in ipairs(view.stats) do
+            stat:ClearAllPoints()
+            stat:SetPoint("TOPLEFT", strip, "TOPLEFT", (i - 1) * column, 0)
+            stat:SetSize(column, STRIP_H)
+            stat.value:SetWidth(column - 16)
+        end
+    end
+    PlaceStats(strip, 868)
+    strip:SetScript("OnSizeChanged", PlaceStats)
+    view.stats[4]:EnableMouse(true)
+    view.stats[4]:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Master Angler", 1, 0.82, 0)
+        if self.top then
+            GameTooltip:AddLine(self.top.name .. " has caught " .. self.top.value .. " fish this week.", 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Nobody has caught a fish yet this week.", 1, 1, 1, true)
+        end
+        GameTooltip:AddLine("The Trophies tab has every board.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    view.stats[4]:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- Search and filters.
+    local box = Skin.Search(view, 170, function(text)
+        text = text:match("^%s*(.-)%s*$") or ""
+        if text == search then return end
+        search = text
+        list.offset = 0
+        FeedUI.Refresh()
+    end, "Search tales")
+    box:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 6, -10)
+
     local kinds = Skin.Segmented(view, KINDS, function(kind)
         filterKind = kind
         list.offset = 0
         FeedUI.Refresh()
     end)
-    kinds:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -8)
+    kinds:SetPoint("LEFT", box, "RIGHT", 12, 0)
     view.kinds = kinds
 
     local loot = Skin.Segmented(view, LOOT, function(quality)
@@ -235,26 +447,19 @@ function FeedUI.Build(parent)
         list.offset = 0
         FeedUI.Refresh()
     end)
-    loot:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -8)
+    loot:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", 0, -8)
     view.loot = loot
     local lootLabel = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     lootLabel:SetPoint("RIGHT", loot, "LEFT", -8, 0)
     lootLabel:SetText("Loot shown")
 
-    -- At the right end of the tab strip, clear of the stone's corner ornaments.
-    local count = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    count:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
-    view.count = count
-
     local card = Skin.Card(view)
-    card:SetPoint("TOPLEFT", kinds, "BOTTOMLEFT", 0, -8)
+    card:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, -40)
     card:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
 
-    list = Skin.List(card, ROW_H, NewRow, FillRow)
+    list = Skin.List(card, ROW_H, NewSlot, FillSlot, ItemHeight)
     list:SetPoint("TOPLEFT", card, "TOPLEFT", 5, -5)
     list:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -5, 5)
-    list.wheel = 2
-    list:SetEmptyText("No tales yet. Cast a line!\n\nWhen you or a guildmate running Fish Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
 
     view:SetScript("OnShow", function()
         list.offset = 0
@@ -275,3 +480,5 @@ function FeedUI.Build(parent)
 end
 
 ns.Feed.OnChange(function() FeedUI.Refresh() end)
+ns.Stats.OnChange(function() FeedUI.Refresh() end)
+ns.Crew.OnChange(function() FeedUI.Refresh() end)

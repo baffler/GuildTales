@@ -448,8 +448,9 @@ end
 --   fillRow(row, item, index) shows one item in it.
 -- list:SetItems(items, toTop) hands it what to show; list:Refresh() redraws after the
 -- items change in place; list:SetEmptyText(text) is shown when there is nothing.
--- The mouse wheel and the bar on the right scroll it.
-function Skin.List(parent, rowHeight, newRow, fillRow)
+-- The mouse wheel and the bar on the right scroll it. Rows are `rowHeight` tall unless
+-- heightOf(item) is given, for lists that mix headings with rows.
+function Skin.List(parent, rowHeight, newRow, fillRow, heightOf)
     local list = CreateFrame("Frame", nil, parent)
     list.items, list.rows, list.offset, list.wheel = {}, {}, 0, 3
     list:EnableMouseWheel(true)
@@ -479,31 +480,48 @@ function Skin.List(parent, rowHeight, newRow, fillRow)
 
     local moving = false -- true while Refresh itself sets the bar
 
+    local function HeightOf(item)
+        return heightOf and heightOf(item) or rowHeight
+    end
+
+    -- list.offset is how many items are scrolled off the top.
     function list:Refresh()
         local height = self:GetHeight() or 0
-        local fits = math.max(1, math.floor(height / rowHeight))
-        local maxOffset = math.max(0, #self.items - fits)
+        local items = self.items
+        local count = #items
+
+        -- The furthest it can scroll is where the last items just fill the list.
+        local maxOffset, used = 0, 0
+        for i = count, 1, -1 do
+            used = used + HeightOf(items[i])
+            if used > height then
+                maxOffset = math.min(i, count - 1)
+                break
+            end
+        end
         if self.offset > maxOffset then self.offset = maxOffset end
         if self.offset < 0 then self.offset = 0 end
 
-        for i = 1, math.max(fits, #self.rows) do
-            local row = self.rows[i]
-            local item = nil
-            if i <= fits then item = self.items[i + self.offset] end
-            if item ~= nil then
-                if not row then
-                    row = newRow(self, i)
-                    row:SetHeight(rowHeight)
-                    row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(i - 1) * rowHeight)
-                    row:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(BAR_W + 6), -(i - 1) * rowHeight)
-                    self.rows[i] = row
-                end
-                fillRow(row, item, i + self.offset)
-                row:Show()
-            elseif row then
-                row:Hide()
+        local y, shown = 0, 0
+        for index = self.offset + 1, count do
+            local item = items[index]
+            local rowH = HeightOf(item)
+            if shown > 0 and y + rowH > height then break end
+            shown = shown + 1
+            local row = self.rows[shown]
+            if not row then
+                row = newRow(self, shown)
+                self.rows[shown] = row
             end
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
+            row:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(BAR_W + 6), -y)
+            row:SetHeight(rowH)
+            fillRow(row, item, index)
+            row:Show()
+            y = y + rowH
         end
+        for i = shown + 1, #self.rows do self.rows[i]:Hide() end
 
         moving = true
         bar:SetMinMaxValues(0, maxOffset)
