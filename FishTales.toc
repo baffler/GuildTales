@@ -1,0 +1,27 @@
+## Interface: 16001
+## Title: Fish Tales
+## Notes: The guild's daily catch: a shared feed of loot, level-ups, profession milestones and Legacy points.
+## Author: Pagle Fishing Co
+## Version: 0.4.1
+## IconTexture: Interface\Icons\Trade_Fishing
+## SavedVariables: FishTalesDB
+## SavedVariablesPerCharacter: FishTalesCharDB
+## AddonCompartmentFunc: FishTales_OnAddonCompartmentClick
+
+Core.lua
+Feed.lua
+Comms.lua
+Trackers.lua
+Crew.lua
+Stats.lua
+Moderation.lua
+Skin.lua
+Toast.lua
+CrewUI.lua
+GuildTab.lua
+TrophyUI.lua
+SettingsUI.lua
+UI.lua
+Minimap.lua
+Probe.lua
+Icons.lua

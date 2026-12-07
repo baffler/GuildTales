@@ -1,0 +1,186 @@
+# Fish Tales
+
+A guild addon for **Pagle Fishing Co** on World of Warcraft: Forever.
+
+Fish Tales keeps the **Daily Catch**: a shared feed of what guildmates are up to.
+Each member's addon notices their own moments and tells the rest of the guild over
+the guild's hidden addon channel. There is no server or website.
+
+## What it tracks
+
+| Tale | When it's told |
+| --- | --- |
+| Loot | You loot, receive or craft a rare or better item |
+| Level-ups | Every level |
+| Professions | A profession (Fishing included) reaches 75, 150, 225 or 300 |
+| Legacy | You complete a Legacy challenge that pays Legacy points |
+
+Only members running Fish Tales appear in the feed.
+
+## What's in 0.4 ("Trophy Wall")
+
+**Trophies tab.** Ten boards, each with a "This week" and an "All time" ranking:
+
+| Board | Counts |
+| --- | --- |
+| Master Angler | Fish caught |
+| Storyteller | Tales told |
+| Crowd Favourite | Nice catches received |
+| Good Sport | Nice catches given |
+| Treasure Hunter | Rare or better items landed |
+| Living Legend | Legacy points earned |
+| Deckhand | Quests completed |
+| Sleeps with the Fishes | Deaths |
+| Old Salt | Level (all time only) |
+| Jack of All Trades | Total profession skill (all time only) |
+
+Each character counts its own deeds from the moment it first runs 0.4; nothing is
+back-filled. The week turns over on Tuesday 15:00 UTC. Numbers are self-reported, so
+the boards are for fun, not proof.
+
+**Settings tab.** Window size and toast size (80% to 200%), toasts, chat alerts, the
+minimap button and the loot filter. `/ft scale 130` sets the window size directly.
+
+## What's in 0.3 ("Crew Manifest")
+
+The window has a second tab, **Crew**. Pick a member on the left to see:
+
+- what they are wearing, as a paper doll of item icons (hover one for its tooltip),
+- a 3D model of their race dressed in that gear, in the dressing room's scene: left-drag
+  turns it, the mouse wheel zooms, right-drag pans, and hovering shows zoom, turn and
+  reset-view buttons,
+- their level, race, class and professions.
+
+Each member's addon shares a card about its own character at login and whenever
+gear, level or professions change. You hold cards for members you have been online
+with since they installed 0.3; cards are kept between sessions. Your own alts show up
+as you log into them.
+
+The model shows the member's race and gear on your own body, switched to their race.
+The game can't change the body's sex, face or hair, so a member of the other sex gets a
+note saying so. When the member is near you (your target, focus, mouseover or in your
+group), the model swaps to their real one within a second: face, hair, sex and all.
+It stays real after they move off, until their card changes.
+
+## What's in 0.2 ("Stocked Pond")
+
+- **Catch-up.** When you log in, the addon asks a guildmate who is online for the
+  tales you missed, up to a week back and 60 tales. Tales someone told while playing
+  alone reach the rest of the guild the next time they are online with others.
+- **Toasts.** A guildmate's tale pops up near the top of the screen for a few
+  seconds. Click it to open the window.
+- **Nice catch!** A button on every guildmate's tale. They get a toast and a chat
+  line, and everyone sees the count on the tale.
+
+Catch-up needs at least one other member online with 0.2 or newer. Members still on
+0.1 keep sharing and seeing live tales, but can't answer catch-up or see cheers.
+
+## Install
+
+Copy this folder into the game's AddOns folder so that the path is
+`World of Warcraft\_forever_\Interface\AddOns\FishTales\FishTales.toc`,
+then restart the game.
+
+While developing, link the folder instead of copying it, so edits here are live
+after a `/reload`:
+
+```powershell
+New-Item -ItemType Junction -Path "F:\Games\World of Warcraft\_forever_\Interface\AddOns\FishTales" -Target "C:\Users\mattm\Documents\GitHub\FishTales"
+```
+
+New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 adds `Moderation.lua` and `Icons.lua`) need a full game restart, not just
+a `/reload`.
+
+## Moderation (0.4.1)
+
+Officers can remove a tale for everyone (right-click it), remove everything from a
+member, or block a member. Each member's addon obeys only when the guild roster shows
+the real sender holds one of the top ranks, so nobody can forge or relay a removal.
+Removals are remembered, so catch-up can't bring them back, and an officer online
+re-sends them when someone logs in.
+
+The guild info text can hold two lines that need no officer online:
+
+```
+FT officers: 2
+FT block: Name1, Name2
+```
+
+`FT officers: 2` (the default) means the Guild Master and the rank below count as
+officers. Members on 0.4.0 or older ignore all of this.
+
+## Using it
+
+Click the fishing button on the minimap, or type `/ft`.
+
+The Guild & Communities window also gets a Fish Tales tab (the fishing icon near the
+bottom of its right edge, apart from Blizzard's tabs) while your guild is selected. It shows the latest
+tales and the crew online, and its **Open Fish Tales** button opens the full window.
+
+| Command | What it does |
+| --- | --- |
+| `/ft` | Open or close the Daily Catch |
+| `/ft crew`, `/ft trophies`, `/ft settings` | Open that tab |
+| `/ft scale 130` | Window size in percent (80 to 200) |
+| `/ft chat` | Turn chat alerts for guildmates' tales on or off |
+| `/ft toasts` | Turn popup toasts on or off |
+| `/ft loot rare` / `/ft loot epic` | Lowest loot quality to show |
+| `/ft sync` | Ask the crew for the last week of tales again |
+| `/ft who` | Guildmates online with Fish Tales |
+| `/ft minimap` | Show or hide the minimap button |
+| `/ft test` | Show five sample tales and a sample toast (`/ft test off` removes them) |
+| `/ft test send` | Share a made-up tale with the guild to test sync (add `loot`, `level`, `prof` or `legacy` to pick the kind). Guildmates on 0.4.1 see it marked as a test until their next reload; it is never stored or caught up |
+| `/ft remove tests` | Take test tales (`/ft test send`) out of your feed |
+| `/ft mod` | Moderation: who counts as an officer, who's blocked, and the officer commands below |
+| `/ft mod wipe Name` | Officers: remove a member's tales, crew card and trophy counts for everyone |
+| `/ft mod block Name` / `unblock Name` | Officers: ignore a member's messages and hide their data, or stop |
+| `/ft mod log` | What officers have removed, and who did it |
+| `/ft clear` | Empty your copy of the feed (a sync won't bring those tales back) |
+| `/ft probe` | Report which game features this client supports |
+| `/ft icons` | Browse and search the game's icons; hover for details, click to copy an icon's file number (for development) |
+
+In the window: the chips along the top filter by kind, the mouse wheel scrolls,
+hovering a loot tale shows the item, and shift-clicking it links the item in chat.
+Right-clicking a tale removes it from your feed for good (a sync won't bring it back);
+guildmates keep their own copy. An officer's right-click removes it for everyone.
+The chips along the bottom switch chat alerts, toasts and the loot filter.
+Drag the window by its background; Escape closes it.
+
+## Testing with a guildmate
+
+1. Both log in. Within about ten seconds `/ft who` should list each other.
+2. One of you loots a rare item or gains a level: the other should get a toast, a
+   chat line and a new row in the window.
+3. Press **Nice catch!** on that row: the first player should get a toast.
+4. One of you logs out, the other earns a tale, the first logs back in: about twenty
+   seconds after login chat should say "caught up on 1 tale you missed".
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `Core.lua` | Setup, events, saved settings, slash commands |
+| `Feed.lua` | The list of tales, cheers, and how each tale reads |
+| `Comms.lua` | Guild sync: wire format, send queue, catch-up, validation of what arrives |
+| `Trackers.lua` | Detects your own loot, levels, profession milestones, Legacy challenges |
+| `Crew.lua` | Crew cards: reads your character, shares the card, stores others' |
+| `CrewUI.lua` | The Crew tab: member list, gear, 3D model |
+| `Stats.lua` | Trophy counts: counting, sharing, ranking |
+| `TrophyUI.lua` | The Trophies tab |
+| `SettingsUI.lua` | The Settings tab |
+| `Skin.lua` | Shared look: panels and chip buttons |
+| `Toast.lua` | Popup toasts |
+| `UI.lua` | The Daily Catch window |
+| `GuildTab.lua` | The Fish Tales tab on the Guild & Communities window |
+| `Minimap.lua` | Minimap button and unread count |
+| `Moderation.lua` | Officer removals and blocks, checked against the sender's guild rank |
+| `Probe.lua` | `/ft probe` |
+| `Icons.lua` | `/ft icons`, the icon browser |
+
+## Roadmap
+
+1. **0.1 First Cast** - live feed, window, minimap button (done)
+2. **0.2 Stocked Pond** - catch-up for missed tales, toasts, "Nice catch!" (done)
+3. **0.3 Crew Manifest** - each member's gear, 3D model and professions (done)
+4. **0.4 Trophy Wall** - leaderboards, weekly rankings, settings (this version)
+5. **0.5 Company Store** - crafting directory, guild goals, officer tools, fishing extras

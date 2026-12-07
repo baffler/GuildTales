@@ -1,0 +1,307 @@
+-- Fish Tales: shared setup. Everything else hangs off `ns`.
+local ADDON, ns = ...
+
+ns.VERSION = "0.4.1"
+ns.PREFIX = "FishTales" -- addon-message prefix (16 characters at most)
+ns.BRAND = "|cff4fc3f7Fish Tales|r"
+
+function ns.Print(msg)
+    local chat = DEFAULT_CHAT_FRAME or ChatFrame1
+    if chat then chat:AddMessage(ns.BRAND .. ": " .. tostring(msg)) end
+end
+
+-- Forever hides some values from addons in instances and fights ("secret values").
+-- A secret can't be compared or indexed, so anything from an event is checked first.
+local issecretvalue = _G.issecretvalue
+function ns.IsSecret(value)
+    if not issecretvalue then return false end
+    return issecretvalue(value) and true or false
+end
+
+-- "C_ChatInfo.SendAddonMessage" -> the function, or nil if any step is missing.
+function ns.Resolve(path)
+    local node = _G
+    for part in path:gmatch("[^%.]+") do
+        if type(node) ~= "table" then return nil end
+        node = node[part]
+    end
+    return node
+end
+
+function ns.After(seconds, fn)
+    if C_Timer and C_Timer.After then C_Timer.After(seconds, fn) end
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+
+local events = CreateFrame("Frame")
+local handlers = {}
+ns.missingEvents = {}
+
+-- Registering an event the client doesn't know throws and would abort the file, so
+-- every registration is guarded. Returns false when the event doesn't exist here.
+function ns.On(event, fn)
+    if not handlers[event] then
+        if not pcall(events.RegisterEvent, events, event) then
+            ns.missingEvents[event] = true
+            return false
+        end
+        handlers[event] = {}
+    end
+    table.insert(handlers[event], fn)
+    return true
+end
+
+events:SetScript("OnEvent", function(_, event, ...)
+    local list = handlers[event]
+    if not list then return end
+    for i = 1, #list do
+        local ok, err = pcall(list[i], ...)
+        if not ok then geterrorhandler()(err) end
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Player and guild
+---------------------------------------------------------------------------
+
+ns.player = { name = "?", class = nil, guid = nil }
+
+function ns.ClassHex(class)
+    if class and C_ClassColor and C_ClassColor.GetClassColor then
+        local ok, color = pcall(C_ClassColor.GetClassColor, class)
+        if ok and color and color.GenerateHexColor then return color:GenerateHexColor() end
+    end
+    local color = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if color and color.colorStr then return color.colorStr end
+    return "ffffffff"
+end
+
+-- "Name-Realm" -> "Name" for display. Names can contain spaces, so only the realm is cut.
+function ns.ShortName(fullName)
+    if Ambiguate then
+        local ok, short = pcall(Ambiguate, fullName, "short")
+        if ok and type(short) == "string" and short ~= "" then return short end
+    end
+    return fullName:match("^([^%-]+)") or fullName
+end
+
+-- A unit's name the way guildmates see it. Forever characters can have a surname,
+-- which UnitName gives as its second value ("Puppy", "Rock" -> "Puppy Rock").
+function ns.UnitDisplayName(unit)
+    local ok, first, second = pcall(UnitName, unit)
+    if not ok or type(first) ~= "string" or ns.IsSecret(first) then return nil end
+    if type(second) == "string" and not ns.IsSecret(second) and second ~= "" then
+        local realm = GetRealmName and GetRealmName()
+        local normalized = GetNormalizedRealmName and GetNormalizedRealmName()
+        if second ~= realm and second ~= normalized then return first .. " " .. second end
+    end
+    return first
+end
+
+-- "|Hitem:19970::::|h" or "item:19970::::" -> a clean item string that is safe to
+-- share. Anything unusual or very long is cut down to the bare item id.
+function ns.ItemString(text)
+    if type(text) ~= "string" then return nil end
+    local item = text:match("|H(item:[^|]+)|h") or text:match("^(item:[^|]+)$")
+    if not item then return nil end
+    -- Crafted items carry their maker's player id; nobody else needs that.
+    item = item:gsub("Player%-[%w%-]+", "")
+    item = item:gsub(":+$", "")
+    if #item > 120 or not item:match("^item:%d[%d:%-]*$") then item = item:match("^item:%d+") end
+    return item
+end
+
+function ns.InGuild()
+    if IsInGuild then return IsInGuild() and true or false end
+    return ns.GuildName() ~= nil
+end
+
+-- The guild's name isn't known for the first moments after login, so the last name
+-- seen for this character is kept and used until the game answers.
+function ns.GuildName()
+    local name = GetGuildInfo and GetGuildInfo("player")
+    if type(name) == "string" and not ns.IsSecret(name) and name ~= "" then
+        if ns.char then ns.char.guild = name end
+        return name
+    end
+    if IsInGuild and not IsInGuild() then
+        if ns.char then ns.char.guild = nil end
+        return nil
+    end
+    return ns.char and ns.char.guild or nil
+end
+
+-- Ids are the time plus a counter that starts somewhere random, so one client never
+-- repeats an id and two clients are very unlikely to collide.
+local idCounter = math.random(0, 65535)
+function ns.NewId()
+    idCounter = (idCounter + 1) % 65536
+    return string.format("%08x%04x", time() % 4294967295, idCounter)
+end
+
+---------------------------------------------------------------------------
+-- Saved settings
+---------------------------------------------------------------------------
+
+local DEFAULTS = {
+    chat = true,        -- print guildmates' tales in the chat window
+    toasts = true,      -- pop up guildmates' tales near the top of the screen
+    scale = 1.15,       -- size of the main window
+    toastScale = 1.15,  -- size of the toasts
+    minLoot = 3,       -- lowest item quality shown in the feed (3 rare, 4 epic)
+    minimap = true,     -- show the minimap button
+    minimapAngle = 215, -- where the button sits around the minimap, in degrees
+}
+
+local function InitSaved()
+    if type(FishTalesDB) ~= "table" then FishTalesDB = {} end
+    if type(FishTalesCharDB) ~= "table" then FishTalesCharDB = {} end
+    local db = FishTalesDB
+    if type(db.feed) ~= "table" then db.feed = {} end
+    if type(db.settings) ~= "table" then db.settings = {} end
+    for key, value in pairs(DEFAULTS) do
+        if db.settings[key] == nil then db.settings[key] = value end
+    end
+    ns.db = db
+    ns.settings = db.settings
+    ns.char = FishTalesCharDB
+end
+
+---------------------------------------------------------------------------
+-- Startup
+---------------------------------------------------------------------------
+
+ns.On("ADDON_LOADED", function(name)
+    if name ~= ADDON then return end
+    InitSaved()
+    ns.Feed.Init()
+end)
+
+ns.On("PLAYER_LOGIN", function()
+    if not ns.db then InitSaved(); ns.Feed.Init() end
+    ns.player.first = UnitName("player") or "?"
+    ns.player.name = ns.UnitDisplayName("player") or ns.player.first
+    ns.player.class = select(2, UnitClass("player"))
+    ns.player.guid = UnitGUID("player")
+    ns.Comms.Start()
+    ns.Trackers.Start()
+    ns.Crew.Start()
+    ns.Stats.Start()
+    ns.Mod.Start()
+    ns.Minimap.Start()
+end)
+
+---------------------------------------------------------------------------
+-- Slash commands
+---------------------------------------------------------------------------
+
+local function Help()
+    ns.Print("version " .. ns.VERSION .. " - commands:")
+    ns.Print("  /ft - open or close the Daily Catch")
+    ns.Print("  /ft crew, /ft trophies, /ft settings - open that tab")
+    ns.Print("  /ft scale 130 - window size in percent (80 to 200)")
+    ns.Print("  /ft chat - turn chat alerts on or off")
+    ns.Print("  /ft toasts - turn popup toasts on or off")
+    ns.Print("  /ft sync - ask the crew for the last week of tales")
+    ns.Print("  /ft loot rare || epic - lowest loot quality to show")
+    ns.Print("  /ft who - guildmates online with Fish Tales")
+    ns.Print("  /ft minimap - show or hide the minimap button")
+    ns.Print("  /ft test - show sample tales to try the window (/ft test off removes them)")
+    ns.Print("  /ft test send - share a made-up tale with the guild, to test sync")
+    ns.Print("  /ft remove tests - take test tales out of your feed")
+    ns.Print("  /ft clear - empty your copy of the feed (sync won't bring it back)")
+    ns.Print("  /ft mod - moderation: officers, blocklist and officer commands")
+    ns.Print("  /ft probe - check what this game client supports")
+    ns.Print("  /ft probe models - try drawing other races and gear (for development)")
+    ns.Print("  /ft icons - browse and search the game's icons (for development)")
+end
+
+SLASH_FISHTALES1 = "/fishtales"
+SLASH_FISHTALES2 = "/ft"
+SlashCmdList["FISHTALES"] = function(input)
+    if not ns.db then return end
+    local cmd, rest = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if cmd == "" then
+        ns.UI.Toggle()
+    elseif cmd == "crew" or cmd == "trophies" or cmd == "settings" then
+        ns.UI.Show()
+        ns.UI.SetView(cmd)
+    elseif cmd == "scale" then
+        local percent = tonumber(rest)
+        if not percent then
+            ns.Print("use /ft scale 80 to 200, for example /ft scale 130.")
+            return
+        end
+        ns.SettingsUI.SetScale("scale", percent / 100)
+        ns.Print("window size " .. math.floor(ns.settings.scale * 100 + 0.5) .. "%.")
+    elseif cmd == "chat" then
+        ns.settings.chat = not ns.settings.chat
+        ns.Print("chat alerts " .. (ns.settings.chat and "on" or "off") .. ".")
+        ns.UI.Refresh()
+    elseif cmd == "toasts" then
+        ns.settings.toasts = not ns.settings.toasts
+        ns.Print("toasts " .. (ns.settings.toasts and "on" or "off") .. ".")
+        ns.UI.Refresh()
+    elseif cmd == "sync" then
+        if ns.Comms.CatchUp(true) then
+            ns.Print("asking the crew for the last week of tales...")
+        else
+            ns.Print("nobody else is online with Fish Tales 0.2 or newer to sync with.")
+        end
+    elseif cmd == "loot" then
+        if rest == "epic" then
+            ns.settings.minLoot = 4
+        elseif rest == "rare" then
+            ns.settings.minLoot = 3
+        else
+            ns.Print("use /ft loot rare or /ft loot epic.")
+            return
+        end
+        ns.Print("showing " .. rest .. " loot and better.")
+        ns.UI.Refresh()
+    elseif cmd == "who" then
+        ns.Comms.PrintPeers()
+    elseif cmd == "minimap" then
+        ns.settings.minimap = not ns.settings.minimap
+        ns.Minimap.Update()
+        ns.Print("minimap button " .. (ns.settings.minimap and "shown" or "hidden") .. ".")
+    elseif cmd == "test" then
+        if rest == "off" then
+            ns.Print("removed " .. ns.Feed.RemoveSamples() .. " sample tales.")
+        elseif rest:match("^send") then
+            local kind = ns.Trackers.TestTale(rest:match("^send%s+(%a+)"))
+            ns.Print("sent a made-up " .. kind .. " tale to everyone online with Fish Tales.")
+        else
+            ns.Feed.AddSamples()
+            ns.UI.Show()
+        end
+    elseif cmd == "remove" then
+        if rest == "tests" or rest == "test" then
+            local n = ns.Feed.RemoveWhere(function(tale) return tale.test end)
+            ns.Print("removed " .. n .. " test " .. (n == 1 and "tale" or "tales") .. ". Older ones from guildmates aren't marked as tests: right-click them to remove.")
+        else
+            ns.Print("use /ft remove tests, or right-click a tale in the window to remove it.")
+        end
+    elseif cmd == "clear" then
+        ns.Feed.Clear()
+        ns.Print("feed cleared.")
+    elseif cmd == "mod" then
+        -- Names keep their capitals, so take the words from the input as typed.
+        ns.Mod.Command((input or ""):match("^%s*%S+%s*(.-)%s*$"))
+    elseif cmd == "icons" then
+        ns.Icons.Toggle()
+    elseif cmd == "probe" and rest == "models" then
+        ns.Probe.Models()
+    elseif cmd == "probe" then
+        ns.Probe.Run()
+    else
+        Help()
+    end
+end
+
+function FishTales_OnAddonCompartmentClick()
+    if ns.db then ns.UI.Toggle() end
+end

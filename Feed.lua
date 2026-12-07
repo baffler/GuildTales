@@ -1,0 +1,292 @@
+-- The Daily Catch: the list of tales, newest first, kept in SavedVariables.
+--
+-- A tale is a plain table:
+--   id     unique id from its author (used to drop duplicates)
+--   t      when it happened, on this client's clock
+--   who    character name, class its class token ("HUNTER")
+--   g      guild the tale belongs to (nil for a guildless character's own tales)
+--   own    true for this character's own tales
+--   cheers names of guildmates who pressed "Nice catch!" (nil when none)
+--   kind   "loot" | "level" | "prof" | "legacy", plus the fields for that kind:
+--     loot    item ("item:19970"), name, q (quality 0-6), crafted
+--     level   level
+--     prof    prof (name), skill, icon (texture file id)
+--     legacy  ach (achievement id), name, pts (Legacy points awarded)
+local ADDON, ns = ...
+
+local Feed = {}
+ns.Feed = Feed
+
+local MAX_TALES = 300
+local MAX_CHEERS = 40
+-- Removed tales are remembered a little longer than catch-up reaches back (a week),
+-- so a guildmate's catch-up answer can't bring them back.
+local REMEMBER_REMOVED = 9 * 86400
+
+local QUALITY_HEX = {
+    [0] = "9d9d9d", [1] = "ffffff", [2] = "1eff00", [3] = "0070dd",
+    [4] = "a335ee", [5] = "ff8000", [6] = "e6cc80",
+}
+local GOLD = "|cffffd100"
+
+local ICON_UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
+local ICON_LEVEL = 1386545 -- a golden figure with raised arms (file number, picked with /ft icons)
+local ICON_PROF = "Interface\\Icons\\Trade_Fishing"
+local ICON_LEGACY = "Interface\\Icons\\INV_Misc_Book_09"
+
+local byId = {}      -- [id] = tale, for every tale in the feed
+local listeners = {}
+
+-- Listeners are called as fn(tale, reason, quiet, name):
+--   reason "add"    a new tale; quiet is true for catch-up tales (no alerts wanted)
+--   reason "cheer"  `name` cheered `tale`
+--   reason "clear"  the feed was emptied, or tales were removed; tale is nil
+function Feed.OnChange(fn)
+    listeners[#listeners + 1] = fn
+end
+
+local function Notify(tale, reason, quiet, name)
+    for i = 1, #listeners do listeners[i](tale, reason, quiet, name) end
+end
+
+function Feed.Init()
+    if type(ns.db.removed) ~= "table" then ns.db.removed = {} end
+    local now = time()
+    for id, at in pairs(ns.db.removed) do
+        if type(at) ~= "number" or now - at > REMEMBER_REMOVED then ns.db.removed[id] = nil end
+    end
+    local feed = ns.db.feed
+    for i = #feed, 1, -1 do
+        local tale = feed[i]
+        -- Test tales (/ft test send) are only for the session they arrive in.
+        if type(tale) ~= "table" or type(tale.kind) ~= "string" or type(tale.who) ~= "string" or tale.test then
+            table.remove(feed, i)
+        end
+    end
+    table.sort(feed, function(a, b) return (a.t or 0) > (b.t or 0) end)
+    for i = 1, #feed do
+        if feed[i].id then byId[feed[i].id] = feed[i] end
+    end
+end
+
+-- Puts the tale where its time belongs (catch-up tales can be hours old).
+-- Returns false when the tale was already known or is too old to keep.
+function Feed.Add(tale, quiet)
+    local feed = ns.db.feed
+    if tale.id then
+        if byId[tale.id] or ns.db.removed[tale.id] then return false end
+    end
+    if not tale.own and ns.Mod and ns.Mod.Rejects(tale) then return false end
+    if tale.id then
+        byId[tale.id] = tale
+    end
+    -- A live tale goes above others from the same second; catch-up tales arrive
+    -- newest first, so each goes below its equals to keep their order.
+    local t = tale.t or 0
+    local pos = 1
+    while pos <= #feed and ((feed[pos].t or 0) > t or (quiet and (feed[pos].t or 0) == t)) do pos = pos + 1 end
+    table.insert(feed, pos, tale)
+    while #feed > MAX_TALES do
+        local old = table.remove(feed)
+        if old.id then byId[old.id] = nil end
+        if old == tale then return false end
+    end
+    Notify(tale, "add", quiet and true or false)
+    return true
+end
+
+-- Clearing remembers every tale it drops, so /ft sync can't refill the feed with them.
+function Feed.Clear()
+    local now = time()
+    for id in pairs(byId) do ns.db.removed[id] = now end
+    wipe(ns.db.feed)
+    wipe(byId)
+    Notify(nil, "clear")
+end
+
+-- Takes out every tale `match(tale)` picks and remembers it as removed.
+-- Returns how many went.
+function Feed.RemoveWhere(match)
+    local feed = ns.db.feed
+    local now = time()
+    local removed = 0
+    for i = #feed, 1, -1 do
+        local tale = feed[i]
+        if match(tale) then
+            if tale.id then
+                byId[tale.id] = nil
+                if not tale.sample then ns.db.removed[tale.id] = now end
+            end
+            table.remove(feed, i)
+            removed = removed + 1
+        end
+    end
+    if removed > 0 then Notify(nil, "clear") end
+    return removed
+end
+
+function Feed.Remove(id)
+    return Feed.RemoveWhere(function(tale) return tale.id == id end) > 0
+end
+
+---------------------------------------------------------------------------
+-- Cheers
+---------------------------------------------------------------------------
+
+function Feed.HasCheered(tale, name)
+    local cheers = tale.cheers
+    if type(cheers) ~= "table" then return false end
+    for i = 1, #cheers do
+        if cheers[i] == name then return true end
+    end
+    return false
+end
+
+-- Returns the tale when the cheer is new, nil otherwise.
+function Feed.Cheer(id, name)
+    local tale = byId[id]
+    if not tale or type(name) ~= "string" or name == "" then return nil end
+    if Feed.HasCheered(tale, name) then return nil end
+    if type(tale.cheers) ~= "table" then tale.cheers = {} end
+    if #tale.cheers >= MAX_CHEERS then return nil end
+    tale.cheers[#tale.cheers + 1] = name
+    Notify(tale, "cheer", false, name)
+    return tale
+end
+
+---------------------------------------------------------------------------
+-- Filtering
+---------------------------------------------------------------------------
+
+-- `kind` is the chip picked in the window, nil for "All".
+function Feed.Visible(tale, kind)
+    if tale.g ~= ns.GuildName() then return false end
+    if not tale.own and ns.Mod and ns.Mod.IsBlocked(tale.who) then return false end
+    if kind and tale.kind ~= kind then return false end
+    if tale.kind == "loot" and (tale.q or 0) < (ns.settings.minLoot or 3) then return false end
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Text and icons
+---------------------------------------------------------------------------
+
+function Feed.ItemLink(tale)
+    local hex = QUALITY_HEX[tale.q or 1] or QUALITY_HEX[1]
+    return "|cff" .. hex .. "|H" .. tale.item .. "|h[" .. (tale.name or "?") .. "]|h|r"
+end
+
+-- "landed [Arcanite Fishing Pole]"
+function Feed.Describe(tale)
+    if tale.kind == "loot" then
+        return (tale.crafted and "crafted " or "landed ") .. Feed.ItemLink(tale)
+    elseif tale.kind == "level" then
+        return "reached " .. GOLD .. "level " .. tostring(tale.level) .. "|r"
+    elseif tale.kind == "prof" then
+        return "hit " .. GOLD .. tostring(tale.skill) .. "|r in " .. tostring(tale.prof)
+    elseif tale.kind == "legacy" then
+        local pts = tale.pts or 0
+        if pts > 0 then
+            return "earned " .. GOLD .. pts .. " Legacy point" .. (pts == 1 and "" or "s") .. "|r: " .. tostring(tale.name)
+        end
+        return "completed a Legacy challenge: " .. GOLD .. tostring(tale.name) .. "|r"
+    end
+    return "did something worth a tale"
+end
+
+-- The thing itself, for "nice catch on ...": "[Arcanite Fishing Pole]", "level 31".
+function Feed.Subject(tale)
+    if tale.kind == "loot" then
+        return Feed.ItemLink(tale)
+    elseif tale.kind == "level" then
+        return "level " .. tostring(tale.level)
+    elseif tale.kind == "prof" then
+        return tostring(tale.skill) .. " " .. tostring(tale.prof)
+    elseif tale.kind == "legacy" then
+        return tostring(tale.name)
+    end
+    return "that"
+end
+
+function Feed.Line(tale)
+    return "|c" .. ns.ClassHex(tale.class) .. tale.who .. "|r " .. Feed.Describe(tale)
+end
+
+function Feed.Icon(tale)
+    if tale.kind == "loot" then
+        local itemID = tonumber(tale.item and tale.item:match("^item:(%d+)"))
+        local getIcon = C_Item and C_Item.GetItemIconByID
+        if itemID and getIcon then
+            local ok, icon = pcall(getIcon, itemID)
+            if ok and icon then return icon end
+        end
+        return ICON_UNKNOWN
+    elseif tale.kind == "level" then
+        return ICON_LEVEL
+    elseif tale.kind == "prof" then
+        return tale.icon or ICON_PROF
+    elseif tale.kind == "legacy" then
+        if tale.ach and GetAchievementInfo then
+            local ok, _, _, _, _, _, _, _, _, _, icon = pcall(GetAchievementInfo, tale.ach)
+            if ok and icon and not ns.IsSecret(icon) then return icon end
+        end
+        return ICON_LEGACY
+    end
+    return ICON_UNKNOWN
+end
+
+function Feed.Ago(t)
+    local s = time() - (t or 0)
+    if s < 60 then return "just now" end
+    if s < 3600 then return math.floor(s / 60) .. "m ago" end
+    if s < 86400 then return math.floor(s / 3600) .. "h ago" end
+    return math.floor(s / 86400) .. "d ago"
+end
+
+---------------------------------------------------------------------------
+-- Sample tales for /ft test
+---------------------------------------------------------------------------
+
+-- Returns how many sample tales were removed.
+function Feed.RemoveSamples()
+    return Feed.RemoveWhere(function(tale) return tale.sample end)
+end
+
+-- Replaces any earlier samples, so running /ft test twice doesn't pile them up.
+function Feed.AddSamples()
+    Feed.RemoveSamples()
+    local g = ns.GuildName()
+    local now = time()
+    local samples = {
+        { who = "Nat", class = "SHAMAN", kind = "legacy", name = "Reach level 45 as a Shaman", pts = 1, t = now - 9000 },
+        { who = "Gilly", class = "MAGE", kind = "prof", prof = "Fishing", skill = 225, t = now - 5400 },
+        { who = "Marlin", class = "WARRIOR", kind = "loot", item = "item:19972", name = "Lucky Fishing Hat", q = 3, t = now - 1500 },
+        { who = "Coral", class = "PRIEST", kind = "level", level = 40, t = now - 420 },
+        { who = "Finn", class = "HUNTER", kind = "loot", item = "item:19970", name = "Arcanite Fishing Pole", q = 4, t = now - 30 },
+    }
+    for _, tale in ipairs(samples) do
+        tale.id = ns.NewId()
+        tale.g = g
+        tale.sample = true
+        Feed.Add(tale, true)
+    end
+    -- One toast, so the popup can be seen without waiting for a guildmate.
+    local last = samples[#samples]
+    ns.Toast.Show(Feed.Icon(last), Feed.Line(last))
+    ns.Print("showing 5 sample tales. /ft test off removes them.")
+end
+
+---------------------------------------------------------------------------
+-- Chat alerts
+---------------------------------------------------------------------------
+
+Feed.OnChange(function(tale, reason, quiet, name)
+    if not tale or quiet or tale.sample or not ns.settings.chat then return end
+    if reason == "add" then
+        if tale.own or not Feed.Visible(tale, nil) then return end
+        ns.Print(Feed.Line(tale))
+    elseif reason == "cheer" then
+        if not tale.own or name == ns.player.name then return end
+        ns.Print(name .. " says nice catch on " .. Feed.Subject(tale) .. "!")
+    end
+end)
