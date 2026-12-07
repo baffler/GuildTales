@@ -1,4 +1,5 @@
--- The Trophies tab: pick a board on the left, see the ranking on the right.
+-- The Trophies page: the boards on the left, each showing your place on it; the
+-- picked board's ranking on the right, under a strip with your own numbers.
 local ADDON, ns = ...
 
 local TrophyUI = {}
@@ -6,86 +7,112 @@ ns.TrophyUI = TrophyUI
 
 local Skin = ns.Skin
 
-local LIST_W = 168
-local BOARD_H = 36
-local RANK_H = 24
-local NUM_RANKS = 13
+local LIST_W = 270
+local BOARD_H = 44
+local RANK_H = 26
 local RANK_COLORS = { "|cffffd100", "|cffc7c7cf", "|cffcd7f32" } -- gold, silver, bronze
 
+local PERIODS = {
+    { key = "week", label = "This week" },
+    { key = "all", label = "All time" },
+}
+
 local view
-local boardRows = {}
-local rankRows = {}
+local boards -- the list of boards
+local ranks  -- the picked board's ranking
+local boardItems = {} -- one per board: { board =, index =, rows =, rank =, mine = }
 local picked = 1
 local weekly = true
-local offset = 0
 
 function TrophyUI.Refresh()
-    if not view or not view:IsShown() then return end
-    local board = ns.Stats.BOARDS[picked]
-    for i, row in ipairs(boardRows) do row.pick:SetShown(i == picked) end
+    if not view or not view:IsVisible() then return end
+    local me = ns.player.name
 
-    view.title:SetText(board.title)
-    view.label:SetText(board.label .. (board.card and "  -  always all time" or ""))
-    view.weekChip:SetOn(weekly and not board.card)
-    view.allChip:SetOn(not weekly or board.card)
-
-    local rows = ns.Stats.Board(board, weekly)
-    local maxOffset = math.max(0, #rows - NUM_RANKS)
-    if offset > maxOffset then offset = maxOffset end
-    if offset < 0 then offset = 0 end
-    for i = 1, NUM_RANKS do
-        local row, entry = rankRows[i], rows[i + offset]
-        if entry then
-            local rank = i + offset
-            row.rank:SetText((RANK_COLORS[rank] or "|cff808080") .. rank .. "|r")
-            row.name:SetText("|c" .. ns.ClassHex(entry.class) .. entry.name .. "|r")
-            row.value:SetText(entry.value)
-            row.me:SetShown(entry.name == ns.player.name)
-            row:Show()
-        else
-            row:Hide()
+    -- Every board is ranked, so the list can show your place on each.
+    for i, board in ipairs(ns.Stats.BOARDS) do
+        local item = boardItems[i]
+        if not item then
+            item = {}
+            boardItems[i] = item
+        end
+        item.board, item.index = board, i
+        item.rows = ns.Stats.Board(board, weekly)
+        item.rank, item.mine = nil, nil
+        for place, entry in ipairs(item.rows) do
+            entry.place = place
+            if entry.name == me then item.rank, item.mine = place, entry.value end
         end
     end
-    view.empty:SetShown(#rows == 0)
-    if #rows == 0 then
-        view.empty:SetText(weekly and not board.card and "Nobody is on this board yet this week." or "Nobody is on this board yet.")
-    end
+    if not boardItems[picked] then picked = 1 end
+    boards:SetItems(boardItems)
+
+    local item = boardItems[picked]
+    local board, rows = item.board, item.rows
+    local thisWeek = weekly and not board.card
+    view.title:SetText(board.title)
+    view.label:SetText(board.label .. (board.card and "  -  always all time" or ""))
+    view.period:Select(thisWeek and "week" or "all")
+
+    local stats = view.stats
+    stats[1].value:SetText(item.rank and ("#" .. item.rank) or "|cff808080-|r")
+    stats[2].value:SetText(item.mine or 0)
+    stats[2].caption:SetText("your " .. board.label:lower())
+    stats[3].value:SetText(#rows)
+
+    ranks:SetEmptyText(thisWeek and "Nobody is on this board yet this week." or "Nobody is on this board yet.")
+    ranks:SetItems(rows)
 end
 
-local function NewBoardRow(parent, index, board)
+---------------------------------------------------------------------------
+-- Rows
+---------------------------------------------------------------------------
+
+local function NewBoardRow(parent)
     local row = CreateFrame("Button", nil, parent)
-    row:SetHeight(BOARD_H)
-    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(index - 1) * BOARD_H)
-    row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -(index - 1) * BOARD_H)
-    local hover = row:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    hover:SetColorTexture(0.31, 0.76, 0.97, 0.10)
+    Skin.RowHighlight(row)
     local pick = row:CreateTexture(nil, "BACKGROUND")
     pick:SetAllPoints()
-    pick:SetColorTexture(0.72, 0.58, 0.34, 0.22)
+    pick:SetColorTexture(1, 0.82, 0, 0.16)
     row.pick = pick
-    local title = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -5)
-    title:SetText(board.title)
+    local icon = Skin.Icon(row, 32)
+    icon:SetPoint("LEFT", row, "LEFT", 6, 0)
+    row.icon = icon
+    local rank = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    rank:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    row.rank = rank
+    local title = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 9, -2)
+    title:SetPoint("RIGHT", rank, "LEFT", -6, 0)
+    title:SetJustifyH("LEFT")
+    title:SetWordWrap(false)
+    row.title = title
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    label:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
-    label:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    label:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 9, 3)
+    label:SetPoint("RIGHT", rank, "LEFT", -6, 0)
     label:SetJustifyH("LEFT")
     label:SetWordWrap(false)
-    label:SetText(board.label)
-    row:SetScript("OnClick", function()
-        picked = index
-        offset = 0
+    row.label = label
+    row:SetScript("OnClick", function(self)
+        if not self.index or self.index == picked then return end
+        Skin.Sound()
+        picked = self.index
+        ranks.offset = 0
         TrophyUI.Refresh()
     end)
     return row
 end
 
+local function FillBoardRow(row, item)
+    row.index = item.index
+    row.icon:SetIcon(item.board.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    row.title:SetText(item.board.title)
+    row.label:SetText(item.board.label)
+    row.rank:SetText(item.rank and ((RANK_COLORS[item.rank] or "|cffffffff") .. "#" .. item.rank .. "|r") or "")
+    row.pick:SetShown(item.index == picked)
+end
+
 local function NewRankRow(parent, index)
     local row = CreateFrame("Frame", nil, parent)
-    row:SetHeight(RANK_H)
-    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(index - 1) * RANK_H)
-    row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -(index - 1) * RANK_H)
     if index % 2 == 0 then
         local stripe = row:CreateTexture(nil, "BACKGROUND")
         stripe:SetAllPoints()
@@ -93,81 +120,82 @@ local function NewRankRow(parent, index)
     end
     local me = row:CreateTexture(nil, "BORDER")
     me:SetAllPoints()
-    me:SetColorTexture(0.31, 0.76, 0.97, 0.12)
+    me:SetColorTexture(1, 0.82, 0, 0.14)
     row.me = me
     local rank = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    rank:SetPoint("LEFT", row, "LEFT", 6, 0)
-    rank:SetWidth(24)
+    rank:SetPoint("LEFT", row, "LEFT", 10, 0)
+    rank:SetWidth(30)
     rank:SetJustifyH("LEFT")
     row.rank = rank
     local value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    value:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    value:SetPoint("RIGHT", row, "RIGHT", -10, 0)
     row.value = value
     local name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    name:SetPoint("LEFT", rank, "RIGHT", 4, 0)
-    name:SetPoint("RIGHT", value, "LEFT", -6, 0)
+    name:SetPoint("LEFT", rank, "RIGHT", 6, 0)
+    name:SetPoint("RIGHT", value, "LEFT", -8, 0)
     name:SetJustifyH("LEFT")
     name:SetWordWrap(false)
     row.name = name
     return row
 end
 
--- `parent` is the main window; the view fills it below `top`.
-function TrophyUI.Build(parent, top, pad)
+local function FillRankRow(row, entry)
+    row.rank:SetText((RANK_COLORS[entry.place] or "|cff808080") .. entry.place .. "|r")
+    row.name:SetText("|c" .. ns.ClassHex(entry.class) .. entry.name .. "|r")
+    row.value:SetText(entry.value)
+    row.me:SetShown(entry.name == ns.player.name)
+end
+
+---------------------------------------------------------------------------
+-- Build
+---------------------------------------------------------------------------
+
+-- `parent` is the window's content area; the page fills it.
+function TrophyUI.Build(parent)
     view = CreateFrame("Frame", nil, parent)
-    view:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, top)
-    view:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -pad, pad)
+    view:SetAllPoints(parent)
     view:Hide()
 
-    local boards = CreateFrame("Frame", nil, view)
-    boards:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
-    boards:SetSize(LIST_W, #ns.Stats.BOARDS * BOARD_H)
-    local back = boards:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints()
-    back:SetColorTexture(0, 0, 0, 0.25)
-    for i, board in ipairs(ns.Stats.BOARDS) do boardRows[i] = NewBoardRow(boards, i, board) end
+    local tabs = Skin.PageTabs(view)
+    tabs:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
+    tabs:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
+    tabs:SetTabs({ { key = "boards", label = "Boards" } })
 
-    local detail = CreateFrame("Frame", nil, view)
-    detail:SetPoint("TOPLEFT", boards, "TOPRIGHT", 12, 0)
-    detail:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
+    local period = Skin.Segmented(view, PERIODS, function(key)
+        weekly = key == "week"
+        ranks.offset = 0
+        TrophyUI.Refresh()
+    end)
+    period:SetPoint("BOTTOMRIGHT", tabs, "BOTTOMRIGHT", 0, 3)
+    view.period = period
 
-    local title = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, 0)
+    local boardsCard = Skin.Card(view)
+    boardsCard:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -8)
+    boardsCard:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", 0, 0)
+    boardsCard:SetWidth(LIST_W)
+    boards = Skin.List(boardsCard, BOARD_H, NewBoardRow, FillBoardRow)
+    boards:SetPoint("TOPLEFT", boardsCard, "TOPLEFT", 4, -5)
+    boards:SetPoint("BOTTOMRIGHT", boardsCard, "BOTTOMRIGHT", -3, 5)
+
+    local title = view:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", LIST_W + 14, -14)
     view.title = title
-    local label = detail:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    label:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+    local label = view:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    label:SetTextColor(0.8, 0.8, 0.8)
     view.label = label
 
-    local weekChip = Skin.NewChip(detail, "This week", function()
-        weekly = true
-        offset = 0
-        TrophyUI.Refresh()
-    end)
-    weekChip:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -40)
-    view.weekChip = weekChip
-    local allChip = Skin.NewChip(detail, "All time", function()
-        weekly = false
-        offset = 0
-        TrophyUI.Refresh()
-    end)
-    allChip:SetPoint("LEFT", weekChip, "RIGHT", 6, 0)
-    view.allChip = allChip
+    local strip = Skin.StatStrip(view, { "your place", "your count", "crew on the board" })
+    strip:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", LIST_W + 10, -40)
+    strip:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -40)
+    view.stats = strip.stats
 
-    local ranks = CreateFrame("Frame", nil, detail)
-    ranks:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -70)
-    ranks:SetPoint("TOPRIGHT", detail, "TOPRIGHT", 0, -70)
-    ranks:SetHeight(NUM_RANKS * RANK_H)
-    ranks:EnableMouseWheel(true)
-    ranks:SetScript("OnMouseWheel", function(_, delta)
-        offset = offset - delta * 3
-        TrophyUI.Refresh()
-    end)
-    for i = 1, NUM_RANKS do rankRows[i] = NewRankRow(ranks, i) end
-
-    local empty = detail:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    empty:SetPoint("TOP", ranks, "TOP", 0, -40)
-    empty:SetWidth(220)
-    view.empty = empty
+    local ranksCard = Skin.Card(view)
+    ranksCard:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, -8)
+    ranksCard:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
+    ranks = Skin.List(ranksCard, RANK_H, NewRankRow, FillRankRow)
+    ranks:SetPoint("TOPLEFT", ranksCard, "TOPLEFT", 5, -5)
+    ranks:SetPoint("BOTTOMRIGHT", ranksCard, "BOTTOMRIGHT", -5, 5)
 
     view:SetScript("OnShow", TrophyUI.Refresh)
     return view
