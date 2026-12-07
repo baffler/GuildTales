@@ -235,9 +235,16 @@ function GuildTab.Refresh()
 
     local list = panel.list
     local listH = list:GetHeight() or 0
-    local rowH = ns.UI.ROW_H
+    local rowH = ns.FeedUI.ROW_H
     local count = math.max(1, math.floor(listH / rowH))
-    while #rows < count do rows[#rows + 1] = ns.UI.NewRow(list, #rows + 1) end
+    while #rows < count do
+        local index = #rows + 1
+        local row = ns.FeedUI.NewRow(list, index)
+        row:SetHeight(rowH)
+        row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(index - 1) * rowH)
+        row:SetPoint("TOPRIGHT", list, "TOPRIGHT", -8, -(index - 1) * rowH)
+        rows[index] = row
+    end
 
     wipe(visible)
     local feed = ns.db.feed
@@ -251,7 +258,7 @@ function GuildTab.Refresh()
     for i = 1, #rows do
         local tale = i <= count and visible[i + offset]
         if tale then
-            ns.UI.FillRow(rows[i], tale)
+            ns.FeedUI.FillRow(rows[i], tale)
         else
             rows[i].tale = nil
             rows[i]:Hide()

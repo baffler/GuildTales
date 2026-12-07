@@ -378,7 +378,7 @@ function CrewUI.Build(parent, top, pad)
     -- Detail
     local detail = CreateFrame("Frame", nil, view)
     detail:SetPoint("TOPLEFT", roster, "TOPRIGHT", 10, 0)
-    detail:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
+    detail:SetSize(360, 420) -- its size in the first look, until this page is rebuilt for the wide window
     view.detail = detail
 
     local who = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")

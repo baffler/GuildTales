@@ -149,7 +149,7 @@ end
 local DEFAULTS = {
     chat = true,        -- print guildmates' tales in the chat window
     toasts = true,      -- pop up guildmates' tales near the top of the screen
-    scale = 1.15,       -- size of the main window
+    scale = 1,          -- size of the main window
     toastScale = 1.15,  -- size of the toasts
     minLoot = 3,       -- lowest item quality shown in the feed (3 rare, 4 epic)
     minimap = true,     -- show the minimap button
@@ -164,6 +164,13 @@ local function InitSaved()
     if type(db.settings) ~= "table" then db.settings = {} end
     for key, value in pairs(DEFAULTS) do
         if db.settings[key] == nil then db.settings[key] = value end
+    end
+    -- The window roughly doubled in size with the second look, so a size and position
+    -- saved for the first one would put it half off the screen. Start both afresh, once.
+    if (db.look or 1) < 2 then
+        db.look = 2
+        db.settings.scale = DEFAULTS.scale
+        db.window = nil
     end
     ns.db = db
     ns.settings = db.settings

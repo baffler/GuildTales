@@ -92,7 +92,8 @@ end
 function SettingsUI.Build(parent, top, pad)
     view = CreateFrame("Frame", nil, parent)
     view:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, top)
-    view:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -pad, pad)
+    view:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", pad, pad)
+    view:SetWidth(520) -- a readable column, until this page is rebuilt for the wide window
     view:Hide()
 
     AddStepper(1, "Window size", "Scales this whole window", "scale")

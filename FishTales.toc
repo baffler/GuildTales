@@ -17,6 +17,7 @@ Stats.lua
 Moderation.lua
 Skin.lua
 Toast.lua
+FeedUI.lua
 CrewUI.lua
 GuildTab.lua
 TrophyUI.lua
