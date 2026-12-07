@@ -15,7 +15,7 @@ local slots = {}
 local waiting = {}
 
 local function Display(slot, icon, text)
-    slot.icon:SetTexture(icon)
+    slot.icon:SetIcon(icon)
     slot.text:SetText(text)
     slot.age = 0
     slot:SetAlpha(0)
@@ -43,18 +43,17 @@ local function OnHide(self)
 end
 
 local function NewSlot(index)
-    local slot = ns.Skin.NewPanel("Button", nil, UIParent)
+    local slot = ns.Skin.Card(UIParent, "Button")
     slot:SetSize(WIDTH, HEIGHT)
     slot:SetFrameStrata("HIGH")
     slot:SetScale(ns.settings.toastScale or 1)
     slot:SetPoint("TOP", UIParent, "TOP", 0, TOP_OFFSET - (index - 1) * (HEIGHT + GAP))
-    ns.Skin.Tint(slot, ns.Skin.BG, ns.Skin.BORDER)
+    -- Over the game world rather than a window, so nearly solid.
+    ns.Skin.Tint(slot, { 0.03, 0.03, 0.05, 0.94 }, ns.Skin.CARD_EDGE)
     slot:Hide()
 
-    local icon = slot:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(32, 32)
+    local icon = ns.Skin.Icon(slot, 32)
     icon:SetPoint("LEFT", slot, "LEFT", 9, 0)
-    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     slot.icon = icon
 
     local text = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

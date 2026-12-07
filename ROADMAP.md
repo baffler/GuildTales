@@ -1,15 +1,16 @@
 # Fish Tales roadmap
 
-Everything planned or proposed so far that is not built yet, as of 0.4 ("Trophy Wall").
+Everything planned or proposed so far that is not built yet, as of 0.5 ("Shipshape").
 Tick an item, or add `now`, `later` or `no` after it, to decide what goes into the next version.
 
 Shipped so far: 0.1 First Cast, 0.2 Stocked Pond, 0.3 Crew Manifest, 0.4 Trophy Wall
-(plus the Fish Tales tab in the Guild & Communities window). See the README for what each contains.
+(plus the Fish Tales tab in the Guild & Communities window) and 0.5 Shipshape (the new
+look). See the README for what each contains.
 
 ## Before the guild gets it
 
 - [x] **Restrict or remove `/ft test send`.** Done in 0.4.1: test tales travel as their own kind (`X`), so receivers mark them as tests, drop them at reload and never re-share them. Clients on 0.4.0 ignore them.
-- [ ] **Put the folder under git and make a release zip**, so members install a known version and we can roll back.
+- [ ] **Make a release zip**, so members install a known version and we can roll back. (The folder is under git since 0.5; nothing is pushed anywhere yet.)
 - [ ] **Finish the open in-game tests:**
   - [ ] Crew model when you target another member
   - [x] Crew model of a member of another race (offline): their race and gear on your body
@@ -20,7 +21,8 @@ Shipped so far: 0.1 First Cast, 0.2 Stocked Pond, 0.3 Crew Manifest, 0.4 Trophy 
   - [ ] Deckhand (quests) board ticks up on a quest turn-in
   - [x] Fresh `/ft probe` MODEL section: can the newer model system draw other races? **Yes**, via `SetModelByUnit`'s race argument (see Crew below).
 - [ ] **Packaging:** check whether Forever wants a `_Camelot.toc` flavour file.
-- [ ] **README:** add the Guild tab to the roadmap section.
+- [x] **README:** add the Guild tab to the roadmap section.
+- [ ] **Look at 0.5 in game with the plain stand-ins**, if a client ever lacks one of the game's window pieces (so far only checked against a mock of the game).
 
 ## Daily Catch (feed)
 
@@ -51,7 +53,16 @@ Shipped so far: 0.1 First Cast, 0.2 Stocked Pond, 0.3 Crew Manifest, 0.4 Trophy 
 - [ ] **More boards:** rarest catch, Angler of the Week, levels gained this week, dungeons cleared, gold looted.
 - [ ] **Notice Board:** message of the day and guild events.
 
-## 0.5 "Company Store"
+## Window and look
+
+0.5 left room for more: each page has a tab strip that holds one tab today.
+
+- [ ] **More page tabs:** for example Feed / Notice Board on the Daily Catch, Manifest / Cannery on Crew, Boards / Derbies on Trophies.
+- [ ] **Use the spare room on the Crew page** (the right column under the professions): trophy places, recent tales, alts.
+- [ ] **Settings in their own window**, once there are enough of them to need it.
+- [ ] **Remember the Crew model's zoom**, or start it closer: it opens small.
+
+## 0.6 "Company Store"
 
 - [ ] **Crafting directory ("The Cannery"):** who can craft what, with a whisper button. *Deferred for now.*
 - [ ] **Guild goals:** a shared target such as "500 fish this week", with a progress bar and a tale when it's reached.

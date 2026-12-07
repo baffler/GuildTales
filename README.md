@@ -17,6 +17,34 @@ the guild's hidden addon channel. There is no server or website.
 
 Only members running Fish Tales appear in the feed.
 
+## What's in 0.5 ("Shipshape")
+
+A new look, put together from the game's own window pieces (the portrait frame, panel
+tabs, search box, sliders and red buttons) so Fish Tales sits alongside the character
+and collections windows. What guildmates share with each other is unchanged: 0.5 and
+0.4.1 work together.
+
+- **A bigger window** (900 by 620 at 100%). Tabs under it switch between Daily Catch,
+  Crew and Trophies; the cog in the top right opens Settings. Each page has its own
+  tab strip, with room for more pages later.
+- **Daily Catch.** A strip of four numbers (tales today, crew online, nice catches
+  this week, the week's top angler), a search box, day headings, and buttons that
+  filter by kind and by loot quality.
+- **Crew.** A searchable member list with a dot for who is online, gear slots edged
+  in each item's quality colour, and cards for the member's details and professions
+  with a bar per skill.
+- **Trophies.** The boards are listed with an icon and your place on each. The picked
+  board shows your place, your count and how many of the crew are on it.
+- **Settings.** Sliders for the window and toast sizes, checkboxes for toasts, chat
+  alerts and the minimap button.
+- Toasts, the Fish Tales tab on the Guild & Communities window and `/ft icons` use
+  the same look.
+
+Upgrading sets the window back to 100% and the middle of the screen once, because the
+new window is larger. Settings or `/ft scale 130` changes the size after that.
+
+On a client that lacks one of the game's pieces, a plain stand-in is used instead.
+
 ## What's in 0.4 ("Trophy Wall")
 
 **Trophies tab.** Ten boards, each with a "This week" and an "All time" ranking:
@@ -88,7 +116,7 @@ after a `/reload`:
 New-Item -ItemType Junction -Path "F:\Games\World of Warcraft\_forever_\Interface\AddOns\FishTales" -Target "C:\Users\mattm\Documents\GitHub\FishTales"
 ```
 
-New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 adds `Moderation.lua` and `Icons.lua`) need a full game restart, not just
+New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 added `Moderation.lua` and `Icons.lua`; 0.5 adds `FeedUI.lua`) need a full game restart, not just
 a `/reload`.
 
 ## Moderation (0.4.1)
@@ -120,7 +148,7 @@ tales and the crew online, and its **Open Fish Tales** button opens the full win
 | Command | What it does |
 | --- | --- |
 | `/ft` | Open or close the Daily Catch |
-| `/ft crew`, `/ft trophies`, `/ft settings` | Open that tab |
+| `/ft crew`, `/ft trophies`, `/ft settings` | Open that page |
 | `/ft scale 130` | Window size in percent (80 to 200) |
 | `/ft chat` | Turn chat alerts for guildmates' tales on or off |
 | `/ft toasts` | Turn popup toasts on or off |
@@ -139,12 +167,14 @@ tales and the crew online, and its **Open Fish Tales** button opens the full win
 | `/ft probe` | Report which game features this client supports |
 | `/ft icons` | Browse and search the game's icons; hover for details, click to copy an icon's file number (for development) |
 
-In the window: the chips along the top filter by kind, the mouse wheel scrolls,
-hovering a loot tale shows the item, and shift-clicking it links the item in chat.
+In the window: the tabs along the bottom switch between Daily Catch, Crew and Trophies,
+and the cog in the top right opens Settings (click it again to go back). On the Daily
+Catch, the search box finds tales by member, item, profession or "level 30", and the
+buttons beside it filter by kind and by loot quality. The mouse wheel scrolls, hovering
+a loot tale shows the item, and shift-clicking it links the item in chat.
 Right-clicking a tale removes it from your feed for good (a sync won't bring it back);
 guildmates keep their own copy. An officer's right-click removes it for everyone.
-The chips along the bottom switch chat alerts, toasts and the loot filter.
-Drag the window by its background; Escape closes it.
+Drag the window by its title bar; Escape closes it.
 
 ## Testing with a guildmate
 
@@ -164,13 +194,14 @@ Drag the window by its background; Escape closes it.
 | `Comms.lua` | Guild sync: wire format, send queue, catch-up, validation of what arrives |
 | `Trackers.lua` | Detects your own loot, levels, profession milestones, Legacy challenges |
 | `Crew.lua` | Crew cards: reads your character, shares the card, stores others' |
-| `CrewUI.lua` | The Crew tab: member list, gear, 3D model |
+| `CrewUI.lua` | The Crew page: member list, gear, 3D model, professions |
 | `Stats.lua` | Trophy counts: counting, sharing, ranking |
-| `TrophyUI.lua` | The Trophies tab |
-| `SettingsUI.lua` | The Settings tab |
-| `Skin.lua` | Shared look: panels and chip buttons |
+| `TrophyUI.lua` | The Trophies page |
+| `SettingsUI.lua` | The Settings page |
+| `Skin.lua` | Shared look: the window, tabs, cards, lists, buttons, search box and other pieces every page is built from |
 | `Toast.lua` | Popup toasts |
-| `UI.lua` | The Daily Catch window |
+| `FeedUI.lua` | The Daily Catch page, and the tale rows the guild window tab also uses |
+| `UI.lua` | The window itself: title bar, header, bottom tabs, switching pages |
 | `GuildTab.lua` | The Fish Tales tab on the Guild & Communities window |
 | `Minimap.lua` | Minimap button and unread count |
 | `Moderation.lua` | Officer removals and blocks, checked against the sender's guild rank |
@@ -182,5 +213,9 @@ Drag the window by its background; Escape closes it.
 1. **0.1 First Cast** - live feed, window, minimap button (done)
 2. **0.2 Stocked Pond** - catch-up for missed tales, toasts, "Nice catch!" (done)
 3. **0.3 Crew Manifest** - each member's gear, 3D model and professions (done)
-4. **0.4 Trophy Wall** - leaderboards, weekly rankings, settings (this version)
-5. **0.5 Company Store** - crafting directory, guild goals, officer tools, fishing extras
+4. **0.4 Trophy Wall** - leaderboards, weekly rankings, settings, the Fish Tales tab on
+   the Guild & Communities window, officer moderation (done)
+5. **0.5 Shipshape** - the new look: bigger window, bottom tabs, search, cards (this version)
+6. **0.6 Company Store** - crafting directory, guild goals, officer tools, fishing extras
+
+[ROADMAP.md](ROADMAP.md) lists everything planned in detail.

@@ -44,9 +44,7 @@ local CONTENT_KEYS = {
 
 local tab, panel
 local hidden = {} -- [frame] = its key on CommunitiesFrame, while the panel hides it
-local rows = {}
 local visible = {}
-local offset = 0
 local ticker
 
 local function Communities()
@@ -233,50 +231,12 @@ end
 function GuildTab.Refresh()
     if not (panel and panel:IsVisible()) then return end
 
-    local list = panel.list
-    local listH = list:GetHeight() or 0
-    local rowH = ns.FeedUI.ROW_H
-    local count = math.max(1, math.floor(listH / rowH))
-    while #rows < count do
-        local index = #rows + 1
-        local row = ns.FeedUI.NewRow(list, index)
-        row:SetHeight(rowH)
-        row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(index - 1) * rowH)
-        row:SetPoint("TOPRIGHT", list, "TOPRIGHT", -8, -(index - 1) * rowH)
-        rows[index] = row
-    end
-
     wipe(visible)
     local feed = ns.db.feed
     for i = 1, #feed do
         if ns.Feed.Visible(feed[i], nil) then visible[#visible + 1] = feed[i] end
     end
-
-    local maxOffset = math.max(0, #visible - count)
-    offset = math.min(math.max(offset, 0), maxOffset)
-
-    for i = 1, #rows do
-        local tale = i <= count and visible[i + offset]
-        if tale then
-            ns.FeedUI.FillRow(rows[i], tale)
-        else
-            rows[i].tale = nil
-            rows[i]:Hide()
-        end
-    end
-    panel.empty:SetShown(#visible == 0)
-
-    if maxOffset > 0 then
-        local thumbH = math.max(24, listH * count / #visible)
-        panel.thumb:ClearAllPoints()
-        panel.thumb:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -(listH - thumbH) * offset / maxOffset)
-        panel.thumb:SetSize(3, thumbH)
-        panel.thumb:Show()
-        panel.track:Show()
-    else
-        panel.thumb:Hide()
-        panel.track:Hide()
-    end
+    panel.list:SetItems(visible)
 
     local crew = #ns.Comms.Peers()
     panel.subtitle:SetText("The Daily Catch  -  crew online with Fish Tales: " .. (crew + 1))
@@ -326,7 +286,7 @@ local function BuildTab(cf)
     end)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Fish Tales", 0.31, 0.76, 0.97)
+        GameTooltip:SetText("Fish Tales", 1, 1, 1)
         GameTooltip:AddLine("The guild's Daily Catch", 1, 1, 1)
         GameTooltip:Show()
     end)
@@ -336,8 +296,9 @@ local function BuildTab(cf)
 end
 
 local function BuildPanel(cf)
-    local p = Skin.NewPanel("Frame", "FishTalesCommunitiesPanel", cf)
-    Skin.Tint(p, Skin.BG, Skin.BORDER)
+    local p = Skin.Card(cf)
+    -- It lies over Blizzard's own content, so nearly solid.
+    Skin.Tint(p, { 0.03, 0.03, 0.05, 0.96 }, Skin.CARD_EDGE)
     p:SetFrameLevel(math.min(cf:GetFrameLevel() + 50, 9000))
     p:EnableMouse(true) -- nothing underneath takes clicks while it's up
     local left = cf.CommunitiesList
@@ -349,11 +310,9 @@ local function BuildPanel(cf)
     p:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", -RIGHT_INSET, BOTTOM_INSET)
     p:Hide()
 
-    local logo = p:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(HEADER_H - 4, HEADER_H - 4)
+    local logo = Skin.Icon(p, HEADER_H - 4)
     logo:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -PAD)
-    logo:SetTexture("Interface\\Icons\\Trade_Fishing")
-    logo:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    logo:SetIcon("Interface\\Icons\\Trade_Fishing")
 
     local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 8, -1)
@@ -361,57 +320,29 @@ local function BuildPanel(cf)
 
     local subtitle = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-    subtitle:SetTextColor(0.31, 0.76, 0.97)
+    subtitle:SetTextColor(0.8, 0.8, 0.8)
     p.subtitle = subtitle
 
-    local open = Skin.NewChip(p, "Open Fish Tales", OpenFullWindow)
-    open:SetPoint("TOPRIGHT", p, "TOPRIGHT", -PAD, -PAD - 4)
-    open:SetOn(true)
-    open:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Open the full Fish Tales window", 1, 1, 1)
-        GameTooltip:AddLine("Crew, Trophies and Settings live there too.", 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
-    end)
-    open:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    local open = Skin.Button(p, "Open Fish Tales", nil, 24, OpenFullWindow)
+    open:SetPoint("TOPRIGHT", p, "TOPRIGHT", -PAD, -PAD - 3)
+    Skin.Tip(open, "Open the full Fish Tales window", "Crew, Trophies and Settings live there too.")
 
-    local rule = p:CreateTexture(nil, "ARTWORK")
-    rule:SetHeight(1)
+    local rule = Skin.Divider(p)
     rule:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -(PAD + HEADER_H + 2))
     rule:SetPoint("TOPRIGHT", p, "TOPRIGHT", -PAD, -(PAD + HEADER_H + 2))
-    rule:SetColorTexture(Skin.BORDER[1], Skin.BORDER[2], Skin.BORDER[3], 0.5)
 
-    local list = CreateFrame("Frame", nil, p)
-    list:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -(PAD + HEADER_H + 8))
-    list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -PAD, PAD)
-    list:EnableMouseWheel(true)
-    list:SetScript("OnMouseWheel", function(_, delta)
-        offset = offset - delta * 2
-        GuildTab.Refresh()
+    -- The same rows and scrolling list as the Daily Catch page.
+    local list = Skin.List(p, ns.FeedUI.ROW_H, ns.FeedUI.NewRow, function(row, tale)
+        ns.FeedUI.FillRow(row, tale)
     end)
-    list:SetScript("OnSizeChanged", function() GuildTab.Refresh() end)
+    list:SetPoint("TOPLEFT", p, "TOPLEFT", PAD - 4, -(PAD + HEADER_H + 8))
+    list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -(PAD - 4), PAD - 4)
+    list.wheel = 2
+    list:SetEmptyText("No tales yet. Cast a line!\n\nWhen a guildmate running Fish Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
     p.list = list
 
-    local track = list:CreateTexture(nil, "BACKGROUND")
-    track:SetWidth(3)
-    track:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, 0)
-    track:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", 0, 0)
-    track:SetColorTexture(1, 1, 1, 0.06)
-    p.track = track
-
-    local thumb = list:CreateTexture(nil, "ARTWORK")
-    thumb:SetColorTexture(Skin.BORDER[1], Skin.BORDER[2], Skin.BORDER[3], 0.9)
-    p.thumb = thumb
-
-    local empty = list:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    empty:SetPoint("LEFT", list, "LEFT", 30, 10)
-    empty:SetPoint("RIGHT", list, "RIGHT", -30, 10)
-    empty:SetJustifyH("CENTER")
-    empty:SetText("No tales yet. Cast a line!\n\nWhen a guildmate running Fish Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
-    p.empty = empty
-
     p:SetScript("OnShow", function()
-        offset = 0
+        list.offset = 0
         if not ticker and C_Timer and C_Timer.NewTicker then
             ticker = C_Timer.NewTicker(30, GuildTab.Refresh) -- keeps "5m ago" honest
         end

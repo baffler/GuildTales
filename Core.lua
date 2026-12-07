@@ -1,7 +1,7 @@
 -- Fish Tales: shared setup. Everything else hangs off `ns`.
 local ADDON, ns = ...
 
-ns.VERSION = "0.4.1"
+ns.VERSION = "0.5.0"
 ns.PREFIX = "FishTales" -- addon-message prefix (16 characters at most)
 ns.BRAND = "|cff4fc3f7Fish Tales|r"
 
@@ -208,7 +208,7 @@ end)
 local function Help()
     ns.Print("version " .. ns.VERSION .. " - commands:")
     ns.Print("  /ft - open or close the Daily Catch")
-    ns.Print("  /ft crew, /ft trophies, /ft settings - open that tab")
+    ns.Print("  /ft crew, /ft trophies, /ft settings - open that page")
     ns.Print("  /ft scale 130 - window size in percent (80 to 200)")
     ns.Print("  /ft chat - turn chat alerts on or off")
     ns.Print("  /ft toasts - turn popup toasts on or off")

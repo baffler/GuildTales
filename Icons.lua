@@ -14,10 +14,12 @@ local Skin = ns.Skin
 local COLS, ROWS = 12, 8
 local CELL = 40    -- grid spacing
 local SIZE = 36    -- icon size inside a cell
-local PAD = 12
-local BAR_W = 12
-local SEARCH_H = 24
-local FOOTER_H = 44
+local EDGE = 18    -- the window's rim to its content
+local TOP = 68     -- where the content starts, under the title bar and header
+local INSET = 5    -- a card's rim to what is in it
+local BAR_W = 10
+local SEARCH_H = 20
+local FOOTER_H = 52
 
 local window
 local all = {}     -- every icon: { id = file number or nil, name = "Spell_Holy_X" or nil, tex =, from = }
@@ -206,10 +208,10 @@ end
 
 local function Select(entry)
     selected = entry
-    window.preview:SetTexture(entry.tex)
+    window.preview:SetIcon(entry.tex)
     local text = Label(entry)
     if entry.id and entry.name then text = text .. "  -  " .. entry.id end
-    if entry.from then text = text .. "\n|cff4fc3f7" .. entry.from .. "|r" end
+    if entry.from then text = text .. "\n|cffb3b3b3" .. entry.from .. "|r" end
     window.label:SetText(text)
     local value = entry.id and tostring(entry.id) or entry.name
     window.copy.value = value
@@ -230,7 +232,7 @@ local function CellEnter(cell)
     GameTooltip:SetText(Label(entry), 1, 1, 1)
     if entry.id then GameTooltip:AddLine("File number: " .. entry.id, 1, 0.82, 0) end
     if entry.name then GameTooltip:AddLine("Interface\\Icons\\" .. entry.name, 0.8, 0.8, 0.8) end
-    if entry.from then GameTooltip:AddLine(entry.from, 0.31, 0.76, 0.97) end
+    if entry.from then GameTooltip:AddLine(entry.from, 1, 1, 1) end
     if not entry.name then
         GameTooltip:AddLine("The game doesn't give addons icon names; the file number works the same in code.", 0.5, 0.5, 0.5, true)
     end
@@ -248,7 +250,7 @@ local function NewCell(parent, index)
     local pick = cell:CreateTexture(nil, "BACKGROUND")
     pick:SetPoint("TOPLEFT", -2, 2)
     pick:SetPoint("BOTTOMRIGHT", 2, -2)
-    pick:SetColorTexture(Skin.BORDER[1], Skin.BORDER[2], Skin.BORDER[3], 1)
+    pick:SetColorTexture(1, 0.82, 0, 1)
     pick:Hide()
     cell.pick = pick
 
@@ -259,7 +261,8 @@ local function NewCell(parent, index)
 
     local hover = cell:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
-    hover:SetColorTexture(1, 1, 1, 0.18)
+    hover:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    hover:SetBlendMode("ADD")
 
     cell:SetScript("OnEnter", CellEnter)
     cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -269,15 +272,19 @@ local function NewCell(parent, index)
     return cell
 end
 
+-- The game's plain text box, for the value to copy.
 local function NewBox(parent)
-    local box = Skin.NewPanel("EditBox", nil, parent)
-    Skin.Tint(box, Skin.CHIP, Skin.CHIP_BORDER)
+    local box = Skin.Make("EditBox", nil, parent, "InputBoxTemplate")
+    if not box then
+        box = Skin.NewPanel("EditBox", nil, parent)
+        Skin.Tint(box, Skin.CHIP, Skin.CHIP_BORDER)
+        box:SetFontObject(ChatFontNormal or GameFontHighlight)
+        box:SetTextInsets(8, 8, 0, 0)
+    end
     box:SetHeight(SEARCH_H)
     box:SetAutoFocus(false)
-    box:SetFontObject(ChatFontNormal or GameFontHighlight)
-    box:SetTextInsets(8, 8, 0, 0)
-    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:HookScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    box:HookScript("OnEnterPressed", function(self) self:ClearFocus() end)
     return box
 end
 
@@ -288,56 +295,51 @@ end
 
 local function Build()
     local gridW, gridH = COLS * CELL, ROWS * CELL
-    window = Skin.NewPanel("Frame", "FishTalesIconsFrame", UIParent)
-    window:SetSize(PAD + gridW + 6 + BAR_W + PAD, PAD + 22 + 8 + SEARCH_H + 8 + gridH + 8 + FOOTER_H + PAD)
-    Skin.Tint(window, Skin.BG, Skin.BORDER)
+    local cardW = INSET + gridW + 4 + BAR_W + INSET
+    local cardH = INSET + gridH + INSET
+    window = Skin.Window("FishTalesIconsFrame", "Fish Tales icons", EDGE + cardW + EDGE,
+        TOP + SEARCH_H + 8 + cardH + 8 + FOOTER_H + 14, "Interface\\Icons\\Trade_Fishing")
     window:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     window:SetFrameStrata("DIALOG")
-    window:SetClampedToScreen(true)
     window:SetScale(ns.settings.scale or 1)
-    window:EnableMouse(true)
-    window:SetMovable(true)
-    window:RegisterForDrag("LeftButton")
-    window:SetScript("OnDragStart", window.StartMoving)
-    window:SetScript("OnDragStop", window.StopMovingOrSizing)
-    window:SetScript("OnShow", Icons.Refresh)
-    tinsert(UISpecialFrames, "FishTalesIconsFrame")
+    window:HookScript("OnShow", Icons.Refresh)
 
-    local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", PAD, -PAD)
-    title:SetText("Fish Tales icons")
+    -- Header: what this is, and how many icons the search leaves.
+    local heading = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    heading:SetPoint("TOPLEFT", window, "TOPLEFT", 64, -32)
+    heading:SetText("Icons")
 
-    local count = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    count:SetPoint("LEFT", title, "RIGHT", 12, -1)
+    local count = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    count:SetPoint("LEFT", heading, "RIGHT", 10, -1)
+    count:SetPoint("RIGHT", window, "RIGHT", -EDGE, 0)
+    count:SetJustifyH("LEFT")
+    count:SetWordWrap(false)
+    count:SetTextColor(0.8, 0.8, 0.8)
     window.count = count
 
-    local okClose, close = pcall(CreateFrame, "Button", nil, window, "UIPanelCloseButton")
-    if okClose and close then
-        close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -2, -2)
-        close:SetScript("OnClick", function() window:Hide() end)
-    end
+    local ground = Skin.Ground(window)
+    ground:SetPoint("TOPLEFT", window, "TOPLEFT", 4, -(TOP - 10))
+    ground:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -4, 4)
 
-    -- Search
-    local search = NewBox(window)
-    search:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -(PAD + 22 + 8))
-    search:SetPoint("TOPRIGHT", window, "TOPRIGHT", -PAD, -(PAD + 22 + 8))
-    local hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("LEFT", search, "LEFT", 9, 0)
-    hint:SetText("Search: a file number, an icon name, or a spell or item name")
-    search:SetScript("OnTextChanged", function(self)
-        hint:SetShown((self:GetText() or "") == "")
+    -- Search: the list is long, so it waits for a pause in the typing.
+    local search = Skin.Search(window, cardW - 8, function()
         local token = {}
         searchToken = token
         ns.After(0.25, function()
-            if searchToken == token then Filter() end
+            if searchToken == token and window.search then Filter() end
         end)
-    end)
+    end, "A file number, an icon name, or a spell or item name")
+    search:SetPoint("TOPLEFT", window, "TOPLEFT", EDGE + 6, -TOP)
     window.search = search
 
     -- Grid
-    local grid = CreateFrame("Frame", nil, window)
+    local card = Skin.Card(window)
+    card:SetSize(cardW, cardH)
+    card:SetPoint("TOPLEFT", window, "TOPLEFT", EDGE, -(TOP + SEARCH_H + 8))
+
+    local grid = CreateFrame("Frame", nil, card)
     grid:SetSize(gridW, gridH)
-    grid:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -8)
+    grid:SetPoint("TOPLEFT", card, "TOPLEFT", INSET, -INSET)
     grid:EnableMouseWheel(true)
     grid:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
     for i = 1, COLS * ROWS do cells[i] = NewCell(grid, i) end
@@ -348,18 +350,18 @@ local function Build()
     window.empty = empty
 
     -- Scroll bar: drag the thumb for long jumps, the wheel for small ones.
-    local slider = CreateFrame("Slider", nil, window)
+    local slider = CreateFrame("Slider", nil, card)
     slider:SetOrientation("VERTICAL")
     slider:SetWidth(BAR_W)
-    slider:SetPoint("TOPLEFT", grid, "TOPRIGHT", 6, 0)
-    slider:SetPoint("BOTTOMLEFT", grid, "BOTTOMRIGHT", 6, 0)
+    slider:SetPoint("TOPLEFT", grid, "TOPRIGHT", 4, -2)
+    slider:SetPoint("BOTTOMLEFT", grid, "BOTTOMRIGHT", 4, 2)
+    slider:SetMinMaxValues(0, 0)
     local track = slider:CreateTexture(nil, "BACKGROUND")
     track:SetAllPoints()
-    track:SetColorTexture(1, 1, 1, 0.06)
-    local thumb = slider:CreateTexture(nil, "OVERLAY")
-    thumb:SetColorTexture(Skin.BORDER[1], Skin.BORDER[2], Skin.BORDER[3], 0.9)
-    thumb:SetSize(BAR_W, 28)
-    slider:SetThumbTexture(thumb)
+    track:SetColorTexture(0, 0, 0, 0.45)
+    slider:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+    local thumb = slider:GetThumbTexture()
+    if thumb then thumb:SetSize(16, 24) end
     slider:SetValueStep(1)
     if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
     slider:EnableMouseWheel(true)
@@ -372,18 +374,21 @@ local function Build()
     window.slider = slider
 
     -- Footer: the picked icon, and its number in a box to copy from.
-    local preview = window:CreateTexture(nil, "ARTWORK")
-    preview:SetSize(FOOTER_H - 4, FOOTER_H - 4)
-    preview:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", PAD, PAD + 2)
-    preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    preview:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    local footer = Skin.Card(window)
+    footer:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -8)
+    footer:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 0, -8)
+    footer:SetHeight(FOOTER_H)
+
+    local preview = Skin.Icon(footer, FOOTER_H - 16)
+    preview:SetPoint("LEFT", footer, "LEFT", 9, 0)
+    preview:SetIcon("Interface\\Icons\\INV_Misc_QuestionMark")
     window.preview = preview
 
-    local copy = NewBox(window)
-    copy:SetWidth(150)
-    copy:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -PAD, PAD + 10)
-    copy:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-    copy:SetScript("OnTextChanged", function(self, userInput)
+    local copy = NewBox(footer)
+    copy:SetWidth(140)
+    copy:SetPoint("BOTTOMRIGHT", footer, "BOTTOMRIGHT", -10, 8)
+    copy:HookScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    copy:HookScript("OnTextChanged", function(self, userInput)
         -- Read-only: typing puts the value back.
         if userInput and self.value then
             self:SetText(self.value)
@@ -392,11 +397,11 @@ local function Build()
     end)
     window.copy = copy
 
-    local copyHint = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local copyHint = footer:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     copyHint:SetPoint("BOTTOMRIGHT", copy, "TOPRIGHT", 0, 3)
     copyHint:SetText("Ctrl+C to copy")
 
-    local label = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local label = footer:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", preview, "RIGHT", 10, 0)
     label:SetPoint("RIGHT", copy, "LEFT", -10, 0)
     label:SetJustifyH("LEFT")

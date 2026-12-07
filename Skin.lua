@@ -2,9 +2,9 @@
 -- portrait frame, panel tabs, search box, red buttons), so they match whatever client
 -- is running. A client that lacks a template gets a plain stand-in instead.
 --
--- The first half is the widget kit the main window is built from. The second half is
--- the earlier flat look, still used by the toasts, the guild window tab, the icon
--- browser and the pages that haven't moved to the kit yet.
+-- The first half is the widget kit every window is built from. The second half is the
+-- plain look the kit falls back on: flat panels and text chips, which also make the
+-- cards and the "Nice catch!" button.
 local ADDON, ns = ...
 
 local Skin = {}
