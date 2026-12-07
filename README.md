@@ -373,6 +373,7 @@ Drag the window by its title bar; Escape closes it.
    tried in game), guild goals, fishing extras
 
 A companion app (a Windows tray app that pulls guild data from Blizzard's web API) is
-being built as its own project, `FishTalesCompanion` (not renamed yet).
+being built as its own project, Guild Tales Companion (its folder is still called
+`FishTalesCompanion`).
 
 [ROADMAP.md](ROADMAP.md) lists everything planned in detail.

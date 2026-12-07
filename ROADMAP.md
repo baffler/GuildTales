@@ -344,7 +344,7 @@ who haven't heard about a removal still see the data.
 A separate project, `FishTalesCompanion`, beside this one. The addon must keep working fully
 without it. The app path is never live: its data is as fresh as your last login or `/reload`.
 
-- [ ] **Rename it with the addon.** The app still writes the `FishTales_Data` folder, the `FishTalesCompanionData` table and the title "Fish Tales Data". It should write `GuildTales_Data`, `GuildTalesCompanionData` and "Guild Tales Data". The addon reads both, so there is no hurry.
+- [x] **Renamed with the addon.** The app is Guild Tales Companion and writes the `GuildTales_Data` folder, the `GuildTalesCompanionData` table and the title "Guild Tales Data". It carries its settings over from the old name and removes the `FishTales_Data` folder it wrote. The addon still reads both names. Only the project's folder keeps the old name.
 
 ### Version one (being built)
 
