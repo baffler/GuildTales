@@ -15,7 +15,7 @@ local Tooltips = {}
 ns.Tooltips = Tooltips
 
 local MAX_NAMES = 3 -- crafters named before "+2"
-local MARK = "|TInterface\\Icons\\Trade_Fishing:0|t "
+local MARK = "|T" .. ns.ICON .. ":0|t "
 local GOLD, GREEN, GREY = "|cffffd100", "|cff40e659", "|cff8c8c8c"
 
 local hooked = false

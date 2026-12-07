@@ -27,6 +27,14 @@
 -- everyone who was missing the same thing, and a member who hears someone else ask
 -- doesn't ask again. A digest that turned out to hold nothing new is remembered and
 -- never asked about again. Versions before 0.6 ignore every one of these.
+--
+-- Crew cards travel the same way (Crew.lua keeps each one whole, with a revision), so
+-- a member's card reaches guildmates who were offline when it was sent. The same ranks
+-- pass them on, for the same reason: a card that someone else hands over can't be
+-- checked against anything. Cards change far more often than sheets, so they are a
+-- list of their own with a digest of their own: a new piece of gear somewhere doesn't
+-- make anyone fetch the list of sheets again. Their D also waits until the cards of
+-- members who are online have gone round by themselves, so only the rest is asked for.
 local ADDON, ns = ...
 
 local Relay = {}
@@ -51,13 +59,16 @@ local ASK_QUIET = 45        -- seconds a request heard from anyone stops this cl
 local RETRY = 60            -- seconds before looking again for a list that never came
 local STALE = 600           -- seconds before half-received pieces are thrown away
 local KEEP_DONE = 40        -- digests remembered as holding nothing new
+local CARDS_LATER = 70      -- seconds more before a D about cards: live cards go round first
+local CARDS_LOGIN = 110     -- ...and after logging in: time to catch up before saying what is held
 
-local index                 -- what this client holds, as a list: { entries = {}, text =, digest =, count = }
+local KINDS = { "sheets", "cards" } -- the two lists: Companion.lua's lines, Crew.lua's cards
+local index = {}            -- [kind] = what this client holds, as a list: { entries = {}, text =, digest =, count = }
 local out, outHead = {}, 1  -- messages waiting to be fed to Comms: { text =, id = the member a sheet is about }
 local waiting = {}          -- [memberId] = pieces of that sheet still waiting in `out`
 local dripping = false
-local announceToken         -- the D that is scheduled, if any
-local announceFor = 0       -- when the hello (or login) it is for happened
+local announceToken = {}    -- [kind] = the D that is scheduled, if any
+local announceFor = {}      -- [kind] = when the hello (or login) it is for happened
 local heard = {}            -- [digest] = when a D with it was last heard or sent
 local offers = {}           -- [sender] = { digest =, tries = } the latest D from each holder
 local early = {}            -- [sender] = fields of a D that came before the roster was in
@@ -69,7 +80,7 @@ local served = {}           -- [memberId] = when this client last sent it
 local pieces = {}           -- [sender .. id] = { rev =, hash =, total =, parts = {}, got =, at = }
 local pieceCount = 0
 local refused = {}          -- [memberId .. hash] = true for a sheet that arrived whole and failed its checks
-local counts = { sent = 0, kept = 0 } -- for /gt companion
+local counts = { sent = 0, kept = 0, cards = 0 } -- for /gt companion
 
 local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
@@ -105,22 +116,41 @@ end
 -- What this client holds
 ---------------------------------------------------------------------------
 
-local function Index()
-    if not index then
+local function Index(kind)
+    if not index[kind] then
         local entries = {}
-        for _, doc in ipairs(ns.Companion.Docs()) do
+        local docs = kind == "cards" and ns.Crew.Docs() or ns.Companion.Docs()
+        for _, doc in ipairs(docs) do
             entries[#entries + 1] = doc.id .. Base36(doc.rev) .. doc.hash
         end
         table.sort(entries)
         local text = table.concat(entries)
-        index = { entries = entries, text = text, count = #entries, digest = ns.Companion.Digest(text) }
+        index[kind] = { kind = kind, entries = entries, text = text, count = #entries, digest = ns.Companion.Digest(text) }
     end
-    return index
+    return index[kind]
 end
 
--- This client passes sheets on: its rank is trusted, the roster is in, it holds some.
-local function IsHolder()
-    return ns.Members.Ready() and Trusted(ns.player.name) == true and Index().count > 0
+-- The list of this client's that a digest stands for, or nil.
+local function Mine(digest)
+    for _, kind in ipairs(KINDS) do
+        local mine = Index(kind)
+        if mine.count > 0 and mine.digest == digest then return mine end
+    end
+    return nil
+end
+
+-- This client passes that list on: its rank is trusted, the roster is in, it holds some.
+local function IsHolder(kind)
+    return ns.Members.Ready() and Trusted(ns.player.name) == true and Index(kind).count > 0
+end
+
+-- A line by its relay id, whichever of the two files it belongs to.
+local function Doc(id)
+    return ns.Companion.Doc(id) or ns.Crew.Doc(id)
+end
+
+local function Wants(id, rev, hash)
+    return ns.Companion.Wants(id, rev, hash) or ns.Crew.Wants(id, rev, hash)
 end
 
 ---------------------------------------------------------------------------
@@ -169,29 +199,28 @@ end
 
 -- "I hold these": one message, unless a holder with the very same sheets has said so
 -- since `since`.
-local function Announce(since)
-    if not IsHolder() then return end
-    local mine = Index()
+local function Announce(since, kind)
+    if not IsHolder(kind) then return end
+    local mine = Index(kind)
     if heard[mine.digest] and heard[mine.digest] >= since then return end
     heard[mine.digest] = time()
     ns.Comms.Queue(Message("D", mine.count, mine.digest))
 end
 
 -- Schedules a D for whoever came online at `since`, unless one is already on its way.
-local function AnnounceSoon(delay, since)
-    announceFor = since -- the D that is on its way has to reach this one too
-    if announceToken then return end
+local function AnnounceSoon(delay, since, kind)
+    announceFor[kind] = since -- the D that is on its way has to reach this one too
+    if announceToken[kind] then return end
     local token = {}
-    announceToken = token
+    announceToken[kind] = token
     ns.After(delay, function()
-        if announceToken ~= token then return end
-        announceToken = nil
-        Announce(announceFor)
+        if announceToken[kind] ~= token then return end
+        announceToken[kind] = nil
+        Announce(announceFor[kind], kind)
     end)
 end
 
-local function SendList()
-    local mine = Index()
+local function SendList(mine)
     if listSent[mine.digest] and time() - listSent[mine.digest] < QUIET then return end
     listSent[mine.digest] = time()
     local parts = math.ceil(mine.count / PER_INDEX)
@@ -253,7 +282,7 @@ local function Missing(list)
         local id = list.entries:sub(pos, pos + 5)
         local rev = tonumber(list.entries:sub(pos + 6, pos + 11), 36)
         local hash = list.entries:sub(pos + 12, pos + 17)
-        if rev and not refused[id .. hash] and ns.Companion.Wants(id, rev, hash) then ids[#ids + 1] = id end
+        if rev and not refused[id .. hash] and Wants(id, rev, hash) then ids[#ids + 1] = id end
     end
     return ids
 end
@@ -290,7 +319,7 @@ local function Consider(sender)
     local offer = offers[sender]
     if not offer or not ns.Members.Ready() then return end
     local digest = offer.digest
-    if Done()[digest] or digest == Index().digest then return end
+    if Done()[digest] or Mine(digest) then return end
     local list = lists[digest]
     if list and list.entries then
         -- Its list is here already. If asking its first holder got nowhere, ask this one.
@@ -345,13 +374,14 @@ local function OnNeed(f, sender)
     local holder, digest = f[4], f[5]
     if type(holder) ~= "string" or not ValidDigest(digest) then return end
     asked[digest] = time()
-    if holder ~= ns.player.name or not IsHolder() then return end
-    if Index().digest == digest then
+    if holder ~= ns.player.name or not ns.Members.Ready() or Trusted(ns.player.name) ~= true then return end
+    local mine = Mine(digest)
+    if mine then
         heard[digest] = time()
-        SendList()
+        SendList(mine)
     else
         -- What this client holds changed since it said so: say so again.
-        Announce(time() - QUIET)
+        for _, kind in ipairs(KINDS) do Announce(time() - QUIET, kind) end
     end
 end
 
@@ -388,14 +418,14 @@ local function OnWant(f, sender)
     local holder = f[4]
     if type(holder) ~= "string" then return end
     local now = time()
-    local mine = holder == ns.player.name and IsHolder()
+    local mine = holder == ns.player.name and ns.Members.Ready() and Trusted(ns.player.name) == true
     for i = 5, math.min(#f, 4 + PER_WANT * 2) do
         local id = f[i]
         if ValidMemberId(id) then
             wanted[id] = now
             -- Not again while it is still waiting to go, or has only just gone.
             if mine and not waiting[id] and (not served[id] or now - served[id] >= QUIET) then
-                local doc = ns.Companion.Doc(id)
+                local doc = Doc(id)
                 if doc then SendSheet(doc) end
             end
         end
@@ -409,7 +439,7 @@ local function OnSheet(f, sender)
     if not ValidMemberId(id) or not ValidMemberId(hash) or not rev or not part or not total or part > total then return end
     if type(chunk) ~= "string" or chunk == "" or #f > 9 then return end
     if not ns.Members.Ready() or not Trusted(sender) then return end
-    if refused[id .. hash] or not ns.Companion.Wants(id, rev, hash) then return end -- held already, or not for keeping
+    if refused[id .. hash] or not Wants(id, rev, hash) then return end -- held already, or not for keeping
     local key = sender .. id
     local now = time()
     local p = pieces[key]
@@ -433,8 +463,12 @@ local function OnSheet(f, sender)
     if p.got < total then return end
     pieces[key] = nil
     pieceCount = pieceCount - 1
-    if ns.Companion.Accept(table.concat(p.parts), rev, hash, ns.ShortName(sender)) then
-        counts.kept = counts.kept + 1
+    local text, from = table.concat(p.parts), ns.ShortName(sender)
+    -- The id says whose it is: a sheet or a list of recipe names, or else a crew card.
+    if ns.Companion.Wants(id, rev, hash) then
+        if ns.Companion.Accept(text, rev, hash, from) then counts.kept = counts.kept + 1 else refused[id .. hash] = true end
+    elseif ns.Crew.Accept(text, rev, hash, from) then
+        counts.cards = counts.cards + 1
     else
         refused[id .. hash] = true -- don't ask for it again this session
     end
@@ -456,7 +490,7 @@ function Relay.Print(status)
     if not ns.Members.Ready() then
         ns.Print("sheets are shared by " .. who .. " (" .. how .. "). The roster isn't in yet, so nothing is passed on for now.")
     elseif Trusted(ns.player.name) then
-        if Index().count > 0 then
+        if Index("sheets").count > 0 then
             ns.Print("you share these with the guild: sheets are taken from " .. who .. " (" .. how .. "), and your rank is one of them. Guildmates ask for what they lack; nothing is sent unasked.")
         else
             ns.Print("your rank may share sheets with the guild (" .. who .. ": " .. how .. "), but you hold none yet.")
@@ -466,9 +500,18 @@ function Relay.Print(status)
     else
         ns.Print("sheets are shared by " .. who .. " (" .. how .. ").")
     end
+    -- Crew cards go the same way, from the same ranks.
+    local whole, passedOn = ns.Crew.Held()
+    if whole > 0 then
+        local own = whole - passedOn
+        ns.Print("crew cards: " .. whole .. " held whole (" .. own .. " heard from " .. (own == 1 and "its member" or "their members") .. ", "
+            .. passedOn .. " passed on by a guildmate)."
+            .. (ns.Members.Ready() and Trusted(ns.player.name) and " Your rank passes them on to members who were offline when they were sent." or ""))
+    end
     local queued = #out - outHead + 1
-    if counts.sent > 0 or counts.kept > 0 or queued > 0 then
-        ns.Print("this session: " .. counts.kept .. (counts.kept == 1 and " sheet" or " sheets") .. " received, " .. counts.sent
+    if counts.sent > 0 or counts.kept > 0 or counts.cards > 0 or queued > 0 then
+        ns.Print("this session: " .. counts.kept .. (counts.kept == 1 and " sheet" or " sheets") .. " received, "
+            .. (counts.cards > 0 and (counts.cards .. (counts.cards == 1 and " crew card, " or " crew cards, ")) or "") .. counts.sent
             .. (counts.sent == 1 and " message" or " messages") .. " sent" .. (queued > 0 and (", " .. queued .. " waiting to go") or "") .. ".")
     end
 end
@@ -485,9 +528,9 @@ function Relay.Start()
     Comms.Handle("W", OnWant)
     Comms.Handle("Y", OnSheet)
 
-    local function Forget() index = nil end
+    local function Forget() index = {} end
     ns.Companion.OnChange(Forget)
-    ns.Members.OnChange(Forget)
+    ns.Members.OnChange(Forget) -- which also hears every change to a crew card
 
     -- The roster is in: look at what holders said before it was.
     ns.Members.OnRoster(function()
@@ -500,8 +543,15 @@ function Relay.Start()
     -- Someone logged in: tell them what is on offer, a little after they settle.
     Comms.OnHello(function(_, isReply)
         if isReply then return end
-        AnnounceSoon(HELLO_DELAY + math.random() * 20, time())
+        local delay = HELLO_DELAY + math.random() * 20
+        AnnounceSoon(delay, time(), "sheets")
+        AnnounceSoon(delay + CARDS_LATER, time(), "cards")
     end)
-    Comms.OnJoinedGuild(function() AnnounceSoon(LOGIN_DELAY, time()) end)
-    AnnounceSoon(LOGIN_DELAY + math.random() * 30, time())
+    Comms.OnJoinedGuild(function()
+        AnnounceSoon(LOGIN_DELAY, time(), "sheets")
+        AnnounceSoon(LOGIN_DELAY + CARDS_LOGIN, time(), "cards")
+    end)
+    local delay = LOGIN_DELAY + math.random() * 30
+    AnnounceSoon(delay, time(), "sheets")
+    AnnounceSoon(delay + CARDS_LOGIN, time(), "cards")
 end

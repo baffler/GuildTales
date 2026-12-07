@@ -66,7 +66,7 @@ local function Build()
 
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetSize(18, 18)
-    icon:SetTexture("Interface\\Icons\\Trade_Fishing")
+    icon:SetTexture(ns.ICON)
     icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     icon:SetPoint("CENTER", button, "CENTER", 0, 1)
 

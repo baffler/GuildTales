@@ -1,0 +1,5 @@
+# Left out of the release zip (package.ps1 packs with git archive).
+ROADMAP.md export-ignore
+package.ps1 export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore

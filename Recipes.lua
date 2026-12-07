@@ -320,11 +320,12 @@ end
 ---------------------------------------------------------------------------
 
 -- Queues this character's recipes behind its card. Nothing goes out for a character
--- whose professions were never read.
-function Recipes.Broadcast()
+-- whose professions were never read. Crew.lua passes `send` to write down what goes.
+function Recipes.Broadcast(send)
     local saved = Saved(false)
     if not saved then return end
     local Comms = ns.Comms
+    send = send or function(text) Comms.Queue(text) end
     local lines = {}
     for line, entry in pairs(saved) do
         if type(line) == "number" and type(entry) == "table" and type(entry.ids) == "table" then lines[#lines + 1] = line end
@@ -332,12 +333,12 @@ function Recipes.Broadcast()
     table.sort(lines)
     local first = true
     local function Send(flag, line, name, steps)
-        Comms.Queue(Comms.Pack(Comms.PROTOCOL, "B", Comms.NewMessageId(), first and 2 or flag, line, name, table.concat(steps, ",")))
+        send(Comms.Pack(Comms.PROTOCOL, "B", Comms.NewMessageId(), first and 2 or flag, line, name, table.concat(steps, ",")))
         first = false
     end
     for i = 1, math.min(#lines, MAX_LINES) do
         local line, entry = lines[i], saved[lines[i]]
-        local name = Comms.Clean(type(entry.name) == "string" and entry.name or "", 30)
+        local name = Comms.Clean(type(entry.name) == "string" and entry.name or "", 30):gsub("[%^~]", "")
         local room = Comms.MAX_BYTES - 60 - #name
         local steps, size, last, flag = {}, 0, 0, 0
         for n = 1, math.min(#entry.ids, MAX_PER_LINE) do
@@ -359,6 +360,7 @@ function Recipes.Broadcast()
 end
 
 local function OnRecipes(f, sender)
+    ns.Crew.Note(f, sender) -- part of the card: see Crew.lua
     local Comms = ns.Comms
     local flag = Comms.Number(f[4], 0, 2)
     local line = Comms.Number(f[5], 0, 999999)
@@ -387,6 +389,8 @@ local function OnRecipes(f, sender)
     end
     ns.Crew.Changed()
 end
+
+Recipes.Receive = OnRecipes -- Crew.lua reads a passed-on card through it
 
 ---------------------------------------------------------------------------
 -- /gt recipes

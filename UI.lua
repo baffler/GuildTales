@@ -10,7 +10,7 @@ local Skin = ns.Skin
 
 local WIDTH, HEIGHT = 900, 620
 local CONTENT_TOP = -60 -- where the content area starts, under the title bar and header
-local ICON = "Interface\\Icons\\Trade_Fishing"
+local ICON = ns.ICON
 local COG = "Interface\\Buttons\\UI-OptionsButton"
 
 -- The pages with a tab along the bottom, in order. Settings has no tab: the cog in

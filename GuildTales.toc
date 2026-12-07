@@ -2,8 +2,8 @@
 ## Title: Guild Tales
 ## Notes: The guild's daily catch: a shared feed of loot, level-ups, profession milestones and Legacy points.
 ## Author: Pagle Fishing Co
-## Version: 0.5.0
-## IconTexture: Interface\Icons\Trade_Fishing
+## Version: 0.6.0
+## IconTexture: Interface\Icons\INV_Scroll_03
 ## SavedVariables: GuildTalesDB
 ## SavedVariablesPerCharacter: GuildTalesCharDB
 ## AddonCompartmentFunc: GuildTales_OnAddonCompartmentClick

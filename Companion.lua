@@ -349,6 +349,9 @@ function Companion.Id(name)
     return string.format("%06x", Hash(folded, 131, 16777199))
 end
 
+-- Six hex digits for any text: Crew.lua hashes a card's transcript with it.
+Companion.Hash = Hex
+
 -- Twelve hex digits for a whole list.
 function Companion.Digest(text)
     return Hex(text) .. string.format("%06x", Hash(text, 131, 16777199))
@@ -542,6 +545,11 @@ end
 -- The name a relay id stands for: a roster member, or a list of recipe names.
 local function NameFor(id)
     return RosterIds()[id] or BookIds()[id]
+end
+
+-- Does a relay id stand for one of this file's lines? (Crew.lua's cards use the rest.)
+function Companion.Knows(id)
+    return NameFor(id) ~= nil
 end
 
 -- The lines this client could pass on, for Relay.lua:

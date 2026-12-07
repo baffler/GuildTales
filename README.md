@@ -118,11 +118,23 @@ While developing, link the folder instead of copying it, so edits here are live
 after a `/reload`:
 
 ```powershell
-New-Item -ItemType Junction -Path "F:\Games\World of Warcraft\_forever_\Interface\AddOns\GuildTales" -Target "C:\Users\mattm\Documents\GitHub\FishTales"
+New-Item -ItemType Junction -Path "F:\Games\World of Warcraft\_forever_\Interface\AddOns\GuildTales" -Target "C:\Users\mattm\Documents\GitHub\GuildTales"
 ```
 
 The folder in AddOns must be called `GuildTales`, the same as the TOC file. The folder
 it links to can keep any name.
+
+### Making a release
+
+```powershell
+.\package.ps1
+```
+
+builds `dist\GuildTales-<version>.zip` from the last commit: one folder, `GuildTales`, to
+unzip into `Interface\AddOns`. The version is the one in `GuildTales.toc`, which has to
+match `ns.VERSION` in `Core.lua`; the script stops if they differ or if the TOC lists a
+file that isn't committed. Uncommitted changes are never in the zip. The roadmap and the
+script itself are left out (`.gitattributes`).
 
 ### Renamed from Fish Tales
 
@@ -165,9 +177,9 @@ officers. Members on 0.4.0 or older ignore all of this.
 
 ## Using it
 
-Click the fishing button on the minimap, or type `/gt`.
+Click the scroll button on the minimap, or type `/gt`.
 
-The Guild & Communities window also gets a Guild Tales tab (the fishing icon near the
+The Guild & Communities window also gets a Guild Tales tab (the scroll icon near the
 bottom of its right edge, apart from Blizzard's tabs) while your guild is selected. It shows the latest
 tales and the crew online, and its **Open Guild Tales** button opens the full window.
 
@@ -208,7 +220,7 @@ a loot tale shows the item, and shift-clicking it links the item in chat.
 Right-clicking a tale removes it from your feed for good (a sync won't bring it back);
 guildmates keep their own copy. An officer's right-click removes it for everyone.
 
-The Roster (in progress for 0.6) lists everyone in the guild, with or without Fish
+The Roster (new in 0.6) lists everyone in the guild, with or without Guild
 Tales. Click a column heading to sort, type in the search box to find a name, class,
 rank, zone, note or profession, and use the buttons beside it to show one class, only
 members online, members near your level, or those with or without the addon. Click a
@@ -262,6 +274,15 @@ that is about 270 messages over six minutes the first time, and one message per 
 after that until someone's gear, level, professions or recipes change. `/gt companion`
 says what was loaded, what is held and who shared it.
 
+**Crew cards** are passed on the same way, by the same ranks. A member's own addon sends
+its card to whoever is online; a trusted member who heard all of it keeps a copy and
+hands it to guildmates who were offline at the time, so gear, professions and recipes
+reach everyone with Guild Tales, not only those who happened to be on together. A card
+that came this way is marked "passed on by Name" and is dated when it last changed. The
+member's own card replaces it as soon as it is heard. This needs no companion app, only
+one member of a trusted rank online who has the card; `GT companion: 0` switches it off
+along with the sheets.
+
 The **Crafting** page (built for 0.8) is the guild's professions in three columns:
 
 - **Professions** on the left, each with how many members have it. Click one, say
@@ -288,8 +309,8 @@ the addon reads a profession **the first time you open its window** on a charact
 added as you learn it, and each login checks the list against your spellbook. A
 character that has never opened its crafting windows with the addon is reminded once;
 `/gt recipes` shows what has been noted. Recipes go to guildmates who are online with
-Guild Tales when your card is shared; a member who was offline gets them the next time
-you are both on.
+Guild Tales when your card is shared; a member who was offline gets them from an officer
+who was on (see crew cards above), or the next time you are both on.
 
 A profession shown elsewhere leads here. On the roster, each profession icon on a
 member's row says the skill and where it puts them ("Place 3 of 25 in the guild"), and
@@ -307,7 +328,7 @@ there, an item whose recipe is named something else gets no line. Nothing is add
 during a fight. Settings (General, "Item tooltips") or `/gt tooltips` switches the lines
 off.
 
-When you log in (also in progress for 0.6), one toast sums up what changed in the guild
+When you log in (also new in 0.6), one toast sums up what changed in the guild
 since you last played: who levelled, joined, left, changed rank or came back after a
 long time. Click it for the list, which sits at the top of the Daily Catch until you
 close it. Settings has an Alerts tab to switch that off, and to choose which level-ups
@@ -332,9 +353,9 @@ Drag the window by its title bar; Escape closes it.
 | `Feed.lua` | The list of tales, cheers, and how each tale reads |
 | `Comms.lua` | Guild sync: wire format, send queue, catch-up, validation of what arrives |
 | `Trackers.lua` | Detects your own loot, levels, profession milestones, Legacy challenges |
-| `Crew.lua` | Crew cards: reads your character, shares the card, stores others'; your characters and your main |
+| `Crew.lua` | Crew cards: reads your character, shares the card, stores others', and keeps each one whole with a revision so it can be passed on; your characters and your main |
 | `Companion.lua` | Reads and checks the companion app's data (the `GuildTales_Data` addon folder, or `FishTales_Data` from an app built before the rename) and keeps one sheet per member, its own or shared, with their known recipes, and the recipes' names |
-| `Relay.lua` | Passes those sheets between guildmates: who is trusted, what is offered, asked for and sent |
+| `Relay.lua` | Passes those sheets, and crew cards, between guildmates: who is trusted, what is offered, asked for and sent |
 | `Recipes.lua` | Your own character's recipes: read when a profession window opens, kept, checked at login, sent with the crew card; files what guildmates send |
 | `Crafts.lua` | The crafting directory's data: each profession's members by skill, each recipe's crafters, from the companion's sheets and members' own recipes together |
 | `CraftUI.lua` | The Crafting page: professions, who is highest in each, recipes and who can make them |
@@ -373,7 +394,7 @@ Drag the window by its title bar; Escape closes it.
    tried in game), guild goals, fishing extras
 
 A companion app (a Windows tray app that pulls guild data from Blizzard's web API) is
-being built as its own project, Guild Tales Companion (its folder is still called
-`FishTalesCompanion`).
+being built as its own project, Guild Tales Companion (in the folder `GuildTalesCompanion`
+beside this one).
 
 [ROADMAP.md](ROADMAP.md) lists everything planned in detail.

@@ -12,14 +12,33 @@
 --        name, then this account's characters in the guild (the main among them). An
 --        empty main takes the choice back. Versions before 0.6 ignore it.
 --
+--   1  B  ...                                           its recipes: see Recipes.lua
+--   1  F  id  revision  hash                            "that was all of it": closes a card
+--
 -- A card is shared at login, when gear, level or professions change, and again when
 -- someone else logs in (so they get the cards of everyone online).
+--
+-- Cards for members who are offline. The messages of one card, from its R to its F, are
+-- also kept as they were sent, as one line of text (the transcript):
+--   Name~R^HUNTER^1^3^40^...~E^1=item:...^5=item:...~V^0^1=1234~B^2^202^Engineering^30u,1
+-- The F says when the card last changed (its revision) and gives the hash of that text.
+-- A guildmate who heard every message works out the same text and the same hash, and
+-- from then on holds a copy that Relay.lua can pass on, exactly as it passes on the
+-- companion's sheets, to members who were offline when the card went out. Whoever is
+-- sent a transcript runs it through the very handlers that read a live card. A copy
+-- that came that way remembers who passed it on (card.from), and the member's own
+-- card replaces it the moment it is heard.
 local ADDON, ns = ...
 
 local Crew = {}
 ns.Crew = Crew
 
 local NUM_SLOTS = 19
+local MAX_TEXT = 8000        -- a card's transcript, in bytes
+local MAX_LINES = 60         -- ...and in messages
+local MAX_TIME = 4294967295
+local CLOCK_SLACK = 86400    -- a card dated further ahead than this is refused
+local HEARD_SLACK = 120      -- a passed-on card this much older than what was heard live isn't wanted
 local SHARE_DELAY = 8        -- seconds of quiet before a change is shared
 local GREET_COOLDOWN = 300   -- at most one re-share for newcomers per five minutes
 local MAX_ITEM = 120
@@ -36,7 +55,12 @@ function Crew.OnChange(fn)
     listeners[#listeners + 1] = fn
 end
 
+local replaying = false      -- a transcript is being read back: one change, told once at the end
+local hearing = {}           -- [name] = { lines = {}, size = } a card being heard, from its R on
+local cardNames              -- [id] = name, for the members a card may be passed on for
+
 local function Notify()
+    if replaying then return end
     for i = 1, #listeners do listeners[i]() end
 end
 
@@ -77,9 +101,12 @@ function Crew.List(all)
     return list
 end
 
+-- A member's card, or nil. One that was passed on by someone since blocked isn't shown.
 function Crew.Get(name)
     local cards = Cards(false)
-    return cards and cards[name] or nil
+    local card = cards and cards[name] or nil
+    if type(card) == "table" and card.from and ns.Mod and ns.Mod.IsBlocked(card.from) then return nil end
+    return card
 end
 
 ---------------------------------------------------------------------------
@@ -246,7 +273,7 @@ end
 local function Signature(card)
     local parts = { tostring(card.class), card.race, card.sex, card.level }
     for slot = 1, NUM_SLOTS do parts[#parts + 1] = card.gear[slot] or "" end
-    for _, prof in ipairs(card.profs) do parts[#parts + 1] = prof.name .. prof.skill end
+    for _, prof in ipairs(card.profs) do parts[#parts + 1] = prof.name .. prof.skill .. "/" .. prof.max end
     for slot = 1, NUM_SLOTS do parts[#parts + 1] = card.looks and card.looks[slot] or "" end
     parts[#parts + 1] = card.main or ""
     parts[#parts + 1] = table.concat(card.kin or {}, ",")
@@ -259,15 +286,50 @@ local function Signature(card)
     return table.concat(parts, "|")
 end
 
+-- One message of a card as a line of its transcript: the kind, then its fields. nil when
+-- a field holds one of the two characters the transcript is put together with.
+local function Line(f)
+    for i = 4, #f do
+        if f[i]:find("[%^~]") then return nil end
+    end
+    if #f < 4 then return f[2] end
+    return f[2] .. "^" .. table.concat(f, "^", 4)
+end
+
+local function Cut(text, separator)
+    local list, from = {}, 1
+    while true do
+        local at = text:find(separator, from, true)
+        if not at then
+            list[#list + 1] = text:sub(from)
+            return list
+        end
+        list[#list + 1] = text:sub(from, at - 1)
+        from = at + 1
+    end
+end
+
 local function Broadcast(card)
     local Comms = ns.Comms
+    -- Everything that goes out is also written down, for the transcript.
+    local lines, whole = {}, true
+    local function Out(text)
+        if #text > Comms.MAX_BYTES then -- Comms won't send it
+            whole = false
+            return
+        end
+        Comms.Queue(text)
+        local line = Line(Comms.Split(text))
+        if line then lines[#lines + 1] = line else whole = false end
+    end
+
     local worn, profs = {}, {}
     for slot = 1, NUM_SLOTS do worn[slot] = card.gear[slot] and "1" or "0" end
     for _, prof in ipairs(card.profs) do
-        local name = Comms.Clean(prof.name, 30):gsub("[:;]", "")
+        local name = Comms.Clean(prof.name, 30):gsub("[:;%^~]", "")
         profs[#profs + 1] = name .. ":" .. prof.skill .. ":" .. prof.max .. ":" .. (prof.icon or "")
     end
-    Comms.Queue(Comms.Pack(Comms.PROTOCOL, "R", Comms.NewMessageId(), card.class, card.race, card.sex,
+    Out(Comms.Pack(Comms.PROTOCOL, "R", Comms.NewMessageId(), card.class, card.race, card.sex,
         card.level, table.concat(worn), table.concat(profs, ";")))
 
     -- The main, for members who chose one or took the choice back. Names are dropped
@@ -281,14 +343,14 @@ local function Broadcast(card)
             table.remove(fields)
             text = table.concat(fields, "\t")
         end
-        Comms.Queue(text)
+        Out(text)
     end
 
     -- Gear, then looks, each packed into as few messages as it fits.
     local fields, size, head, sentAny = {}, 0, nil, false
     local function Flush()
         if #fields == 0 then return end
-        Comms.Queue(head(sentAny) .. "\t" .. table.concat(fields, "\t"))
+        Out(head(sentAny) .. "\t" .. table.concat(fields, "\t"))
         fields, size, sentAny = {}, 0, true
     end
     local function Add(field)
@@ -312,8 +374,23 @@ local function Broadcast(card)
         Flush()
     end
 
-    -- Last, what this character can make.
-    if ns.Recipes then ns.Recipes.Broadcast() end
+    -- Then what this character can make.
+    if ns.Recipes then ns.Recipes.Broadcast(Out) end
+
+    -- Last, "that was all of it": the card's revision and the hash of what was sent. A
+    -- card that says what the last one said keeps its revision, so logging in again
+    -- doesn't make it news.
+    card.text = nil
+    if whole and #lines <= MAX_LINES then
+        local text = ns.player.name .. "~" .. table.concat(lines, "~")
+        if #text <= MAX_TEXT and not text:find("[|%c]") then
+            local hash = ns.Companion.Hash(text)
+            if card.hash ~= hash or type(card.rev) ~= "number" then card.rev = time() end
+            card.hash, card.text = hash, text
+            Comms.Queue(Comms.Pack(Comms.PROTOCOL, "F", Comms.NewMessageId(), card.rev, hash))
+        end
+    end
+    if not card.text then card.rev, card.hash = nil, nil end
 end
 
 -- Re-reads this character and shares the card if anything changed (or `force`).
@@ -329,6 +406,9 @@ function Crew.Share(force)
     if cards then
         -- Earlier versions filed a character with a surname under its first name only.
         if ns.player.first ~= ns.player.name then cards[ns.player.first] = nil end
+        -- The revision stays with the card until it is sent again and says otherwise.
+        local old = cards[ns.player.name]
+        if type(old) == "table" then card.rev, card.hash, card.text = old.rev, old.hash, old.text end
         cards[ns.player.name] = card
         Notify()
     end
@@ -380,9 +460,32 @@ local function CardFor(sender)
     return card
 end
 
+-- Writes down one message of a card as it is heard: an R starts the transcript, the F
+-- (OnFiled) closes it. A message that can't be written down ends it early.
+local function Note(f, sender)
+    if replaying then return end
+    local name = ns.ShortName(sender)
+    if name == ns.player.name then return end
+    local h = hearing[name]
+    if f[2] == "R" then
+        h = { lines = {}, size = 0 }
+        hearing[name] = h
+    elseif not h then
+        return
+    end
+    local line = Line(f)
+    if not line or #h.lines >= MAX_LINES or h.size + #line > MAX_TEXT then
+        hearing[name] = nil
+        return
+    end
+    h.lines[#h.lines + 1] = line
+    h.size = h.size + #line + 1
+end
+
 Crew.CardFor = CardFor -- for Stats.lua and Recipes.lua, which file what they hear on the same card
 Crew.Changed = Notify
 Crew.ShareSoon = ShareSoon -- (force): something on this character's card changed
+Crew.Note = Note -- for Recipes.lua, whose messages are part of the card
 
 -- Drops a member's card (an officer removed everything from them).
 function Crew.Forget(name)
@@ -393,6 +496,7 @@ function Crew.Forget(name)
 end
 
 local function OnCard(f, sender)
+    Note(f, sender) -- before any check: the transcript is what was sent
     local Comms = ns.Comms
     -- A malformed card is dropped whole, so it can't blank a good one.
     local level = Comms.Number(f[7], 1, 200)
@@ -400,6 +504,7 @@ local function OnCard(f, sender)
     if not level or type(worn) ~= "string" or #worn ~= NUM_SLOTS or not worn:match("^[01]+$") then return end
     local card = CardFor(sender)
     if not card then return end
+    if not replaying then card.from = nil end -- heard from the member themself: no longer a passed-on copy
     local class = f[4]
     card.class = (type(class) == "string" and #class <= 20 and class:match("^%u+$")) and class or nil
     card.race = Comms.Number(f[5], 0, 9999) or 0
@@ -427,6 +532,7 @@ local function OnCard(f, sender)
 end
 
 local function OnGear(f, sender)
+    Note(f, sender)
     local Comms = ns.Comms
     local card = CardFor(sender)
     if not card then return end
@@ -439,6 +545,7 @@ local function OnGear(f, sender)
 end
 
 local function OnLooks(f, sender)
+    Note(f, sender)
     local Comms = ns.Comms
     local card = CardFor(sender)
     if not card then return end
@@ -455,6 +562,7 @@ end
 -- Their main and their characters, as they tell it. Members.lua only groups two
 -- characters when each one's card names the other.
 local function OnKin(f, sender)
+    Note(f, sender)
     local Comms = ns.Comms
     local card = CardFor(sender)
     if not card then return end
@@ -472,6 +580,184 @@ local function OnKin(f, sender)
 end
 
 ---------------------------------------------------------------------------
+-- Whole cards: from a transcript, and for Relay.lua to pass on
+---------------------------------------------------------------------------
+
+-- The handlers a transcript's lines are run through, by kind.
+local READ = {
+    R = OnCard, K = OnKin, E = OnGear, V = OnLooks,
+    B = function(f, sender) if ns.Recipes then ns.Recipes.Receive(f, sender) end end,
+}
+
+-- Makes a member's card from a transcript, in place of the one held. `from` names the
+-- guildmate who passed it on, nil when the member's own addon was heard sending it.
+-- false, with the old card left alone, when the transcript doesn't start with a card.
+local function Install(name, text, rev, hash, from)
+    local cards = Cards(true)
+    if not cards or name == ns.player.name then return false end
+    local lines = Cut(text, "~")
+    if lines[1] ~= name or #lines < 2 or #lines > MAX_LINES + 1 then return false end
+    local old = cards[name]
+    -- Trophy counts are filed on the card too (Stats.lua) and aren't part of it.
+    local fresh = { gear = {}, profs = {}, stats = type(old) == "table" and old.stats or nil }
+    cards[name] = fresh
+    replaying = true
+    for i = 2, #lines do
+        local parts = Cut(lines[i], "^")
+        local kind = parts[1]
+        local read = ((i == 2) == (kind == "R")) and READ[kind] -- an R first, and only first
+        if not read then
+            fresh.level = nil
+            break
+        end
+        local f = { ns.Comms.PROTOCOL, kind, "" }
+        for n = 2, #parts do f[#f + 1] = parts[n] end
+        local ok = pcall(read, f, name)
+        if not ok or not fresh.level then
+            fresh.level = nil
+            break
+        end
+    end
+    replaying = false
+    if not fresh.level then
+        cards[name] = old
+        return false
+    end
+    fresh.rev, fresh.hash, fresh.text, fresh.from = rev, hash, text, from
+    -- How old the picture is: heard just now, or last changed at its revision.
+    fresh.seen = from and math.min(rev, time()) or time()
+    Notify()
+    return true
+end
+
+-- "That was all of it", from the member themself: if every message since their R was
+-- heard, the card now has a revision and can be passed on.
+local function OnFiled(f, sender)
+    local name = ns.ShortName(sender)
+    local h = hearing[name]
+    hearing[name] = nil
+    local rev, hash = ns.Comms.Number(f[4], 1, MAX_TIME), f[5]
+    if not rev or rev > time() + CLOCK_SLACK then return end
+    if type(hash) ~= "string" or not hash:match("^%x%x%x%x%x%x$") then return end
+    if h then
+        local text = name .. "~" .. table.concat(h.lines, "~")
+        if not text:find("[|%c]") and ns.Companion.Hash(text) == hash and Install(name, text, rev, hash, nil) then return end
+    end
+    -- A message was missed (or this client logged in halfway through). What is held
+    -- may be a mix of old and new.
+    local cards = Cards(false)
+    local card = cards and cards[name]
+    if type(card) ~= "table" then return end
+    if card.hash == hash and type(card.text) == "string" then
+        -- The whole card is here from before, and the member says it still stands.
+        Install(name, card.text, rev, hash, nil)
+    else
+        -- Remember which card is the right one: Wants takes it from whoever has it whole.
+        card.wantRev, card.wantHash = rev, hash
+    end
+end
+
+-- Six hex digits standing for a member's card in the relay's lists. "@" keeps them
+-- apart from the member's sheet from Blizzard's site.
+local function CardId(name)
+    return ns.Companion.Id("@" .. name)
+end
+
+-- { [id] = name } for every roster member. An id that Companion.lua uses for something
+-- else (one chance in thousands) is left out: that member's card just isn't passed on.
+local function CardNames()
+    if not cardNames then
+        cardNames = {}
+        for _, member in ipairs(ns.Members.List()) do
+            local id = CardId(member.name)
+            if not ns.Companion.Knows(id) then cardNames[id] = member.name end
+        end
+    end
+    return cardNames
+end
+
+-- A card that may be passed on: whole, with its revision, and neither its member nor
+-- whoever passed it on has been blocked.
+local function Passable(name, card)
+    if type(card) ~= "table" or type(card.rev) ~= "number" or type(card.hash) ~= "string" or type(card.text) ~= "string" then return false end
+    if ns.Mod and (ns.Mod.IsBlocked(name) or (card.from and ns.Mod.IsBlocked(card.from))) then return false end
+    return true
+end
+
+-- The cards this client could pass on, its own among them, for Relay.lua:
+-- { { id =, rev =, hash =, text =, name = }, ... }
+function Crew.Docs()
+    local list = {}
+    local cards = Cards(false)
+    if not cards then return list end
+    for id, name in pairs(CardNames()) do
+        local card = cards[name]
+        if Passable(name, card) then
+            list[#list + 1] = { id = id, rev = card.rev, hash = card.hash, text = card.text, name = name }
+        end
+    end
+    return list
+end
+
+function Crew.Doc(id)
+    local name = CardNames()[id]
+    local cards = name and Cards(false)
+    local card = cards and cards[name]
+    if not Passable(name, card) then return nil end
+    return { id = id, rev = card.rev, hash = card.hash, text = card.text, name = name }
+end
+
+-- Would the card a guildmate offers (by id, revision and hash) be news here? Never
+-- this character's own, one for someone off the roster or blocked, one from before an
+-- officer wiped that member, or one dated in the future.
+function Crew.Wants(id, rev, hash)
+    local name = CardNames()[id]
+    if not name or name == ns.player.name then return false end
+    if rev > time() + CLOCK_SLACK then return false end
+    if ns.Mod and ns.Mod.Rejects({ who = name, t = rev }) then return false end
+    local cards = Cards(false)
+    local card = cards and cards[name]
+    if type(card) ~= "table" then return true end
+    if card.hash ~= hash and card.wantHash == hash and card.wantRev == rev then return true end -- the very card the member said they sent
+    if card.from then
+        -- Passed on by someone since blocked: anything else is better.
+        if ns.Mod and ns.Mod.IsBlocked(card.from) then return true end
+    elseif (card.seen or 0) > rev + HEARD_SLACK then
+        return false -- the member has been heard since that card was made
+    end
+    if card.hash == hash then return false end
+    if type(card.rev) ~= "number" or type(card.hash) ~= "string" then return true end
+    return rev > card.rev or (rev == card.rev and hash > card.hash)
+end
+
+-- A card a guildmate passed on, whole. Relay.lua has already checked the sender's rank;
+-- the text is checked here like anything else from outside. true when it was kept.
+function Crew.Accept(text, rev, hash, from)
+    if type(text) ~= "string" or #text > MAX_TEXT or text:find("[|%c]") then return false end
+    if type(rev) ~= "number" or rev < 1 or rev > time() + CLOCK_SLACK then return false end
+    if type(hash) ~= "string" or ns.Companion.Hash(text) ~= hash then return false end
+    local name = text:match("^([^~]+)~")
+    if not name then return false end
+    local id = CardId(name)
+    if CardNames()[id] ~= name or not Crew.Wants(id, rev, hash) then return false end
+    -- An officer answering for their own card is the member themself speaking.
+    if from == name then from = nil end
+    return Install(name, text, rev, hash, from)
+end
+
+-- How many cards are held with a revision, and how many of those were passed on by a
+-- guildmate: for /gt companion.
+function Crew.Held()
+    local whole, passedOn = 0, 0
+    for _, doc in ipairs(Crew.Docs()) do
+        whole = whole + 1
+        local card = Crew.Get(doc.name)
+        if card and card.from then passedOn = passedOn + 1 end
+    end
+    return whole, passedOn
+end
+
+---------------------------------------------------------------------------
 -- Startup
 ---------------------------------------------------------------------------
 
@@ -480,6 +766,8 @@ function Crew.Start()
     ns.Comms.Handle("E", OnGear)
     ns.Comms.Handle("V", OnLooks)
     ns.Comms.Handle("K", OnKin)
+    ns.Comms.Handle("F", OnFiled)
+    ns.Members.OnChange(function() cardNames = nil end)
     RefreshMirror()
 
     -- Someone just logged in: let them have this card too, a little after they settle.

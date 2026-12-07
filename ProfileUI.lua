@@ -14,7 +14,7 @@ local Skin = ns.Skin
 
 local WIDTH, HEIGHT = 670, 590
 local CONTENT_TOP = -60
-local ICON = "Interface\\Icons\\Trade_Fishing"
+local ICON = ns.ICON
 local SIDE_W = 240  -- the cards on the right
 local SIDE_H = 500  -- the height those cards share
 local ID_H = 168    -- the "who they are" card
@@ -445,6 +445,10 @@ local function FillId(member, card, name)
         lines[#lines + 1] = "|cff808080Card from " .. ns.Feed.Ago(card.seen) .. "|r"
     else
         lines[#lines + 1] = "|cff808080No Guild Tales|r"
+    end
+    -- A card that a guildmate handed over, because this client was offline when it was sent.
+    if card and card.source ~= "api" and card.from and name ~= ns.player.name then
+        lines[#lines + 1] = "|cff808080Card passed on by " .. card.from:gsub("|", "") .. "|r"
     end
     -- Gear and professions that came from Blizzard's site say so, and how old they are.
     if card and card.source == "api" then

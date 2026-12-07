@@ -224,7 +224,9 @@ local function RowEnter(row)
         GameTooltip:AddLine("Running Guild Tales " .. (member.version or ""), 0.31, 0.76, 0.97)
     elseif member.hasAddon then
         local line = "Has Guild Tales " .. (member.version or "")
-        if card and member.cardFrom == "card" and card.seen then line = line .. ", card from " .. ns.Feed.Ago(card.seen) end
+        if card and member.cardFrom == "card" and card.seen then
+            line = line .. ", card from " .. ns.Feed.Ago(card.seen) .. (card.from and (", passed on by " .. card.from:gsub("|", "")) or "")
+        end
         GameTooltip:AddLine(line, 0.5, 0.5, 0.5)
     else
         GameTooltip:AddLine("Doesn't have Guild Tales", 0.5, 0.5, 0.5)
@@ -669,7 +671,7 @@ function RosterUI.Build(parent)
     emblem:SetPoint("BOTTOMRIGHT", crest, "BOTTOMRIGHT", -4, 4)
     local plain = Skin.Icon(crest, CREST)
     plain:SetPoint("CENTER", crest, "CENTER", 0, 0)
-    plain:SetIcon("Interface\\Icons\\Trade_Fishing")
+    plain:SetIcon(ns.ICON)
     crest.rim, crest.back, crest.emblem, crest.plain = rim, back, emblem, plain
     view.crest = crest
 

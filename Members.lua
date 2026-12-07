@@ -468,6 +468,7 @@ local function Record(key, row, m, peers)
     -- since; one a guildmate shared never replaces a member's own card.
     local api = ns.Companion.Get(name)
     local cardFrom = card and "card" or nil
+    local hasCard = card ~= nil
     -- What their own card says about a main (checked against the main's card below).
     local saidMain = card and type(card.main) == "string" and card.main or nil
     local saidKin = card and type(card.kin) == "table" and card.kin or nil
@@ -499,7 +500,8 @@ local function Record(key, row, m, peers)
         -- The Guild Tales version they last said hello with, and whether they run it now.
         version = (isMe and ns.VERSION) or (peer and peer.version ~= "?" and peer.version) or (m and m.ver) or nil,
         versionAt = m and m.verAt or nil,
-        hasAddon = isMe or peer ~= nil or (m ~= nil and m.ver ~= nil),
+        -- A crew card means the addon too, even one that a guildmate passed on.
+        hasAddon = isMe or peer ~= nil or (m ~= nil and m.ver ~= nil) or hasCard,
         addonOnline = isMe or peer ~= nil,
         isMe = isMe,
     }

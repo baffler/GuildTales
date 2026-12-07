@@ -280,7 +280,7 @@ local function BuildTab(cf)
         icon = button:CreateTexture(nil, "ARTWORK")
         icon:SetAllPoints()
     end
-    icon:SetTexture("Interface\\Icons\\Trade_Fishing")
+    icon:SetTexture(ns.ICON)
 
     button:SetScript("OnClick", function(self)
         if panel:IsShown() then self:SetChecked(true) else Select() end
@@ -313,7 +313,7 @@ local function BuildPanel(cf)
 
     local logo = Skin.Icon(p, HEADER_H - 4)
     logo:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -PAD)
-    logo:SetIcon("Interface\\Icons\\Trade_Fishing")
+    logo:SetIcon(ns.ICON)
 
     local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 8, -1)

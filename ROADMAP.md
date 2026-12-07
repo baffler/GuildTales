@@ -175,7 +175,7 @@ The companion app itself is a separate project (see below). This is the addon's 
   - [ ] In game: does the game load `GuildTales_Data` (tick "Guild Tales Data" in the addon list), and do the API's race numbers match the game's, so the profile model draws the right race?
   - Known recipes (`recipes`, with `recipeNames`) are read and shared: see the crafting directory under 0.8.
   - Item level (`ilvl`) is left out on purpose: the companion's format notes say the API rarely gives it for Forever, and not reliably.
-- [x] **Per-character sheets with revisions** (`Companion.lua`), for the companion's data: each member's sheet is kept as one line of text with a revision (when that picture was first fetched) and a hash. A later sync that finds the same gear, level and professions is the same sheet, so it keeps its revision and is not sent again. Crew cards, trophy counts and recipes don't use this yet.
+- [x] **Per-character sheets with revisions** (`Companion.lua`), for the companion's data: each member's sheet is kept as one line of text with a revision (when that picture was first fetched) and a hash. A later sync that finds the same gear, level and professions is the same sheet, so it keeps its revision and is not sent again. Crew cards have revisions too now (below), recipes with them; trophy counts don't yet.
 - [x] **Relay to the guild** (`Relay.lua`; five new message kinds, `D N I W Y`, which older versions ignore). Nothing is sent that wasn't asked for:
   - A trusted member says in one message how many sheets they hold and a hash of all of them (40 to 70 seconds after logging in, and 20 to 40 seconds after anyone else does).
   - A member to whom that is news asks for the list (18 characters per sheet), then for exactly the sheets that are missing or newer. Sheets arrive in pieces of 200 bytes at about one message a second, behind tales and crew cards.
@@ -183,7 +183,16 @@ The companion app itself is a separate project (see below). This is the addon's 
   - A lost piece is asked for again (three more times at most); a sheet that arrives whole and fails its checks is not.
   - Run against the real data file through the mock: 36 members took 115 messages (23 KB) and 190 seconds for a member who had nothing; the next login cost one message. With known recipes and their names (0.8) the same file takes 271 messages (55 KB) and 360 seconds.
 - [x] **Trust:** sheets are taken only from ranks the guild chooses: `GT companion: N` in the guild info (0 switches sharing off), the officer ranks without that line. The sender's rank is looked up on the roster, as for moderation. A trusted member who received the sheets serves them too. A shared sheet is marked "shared by Name", never replaces a member's own crew card, is hidden if whoever shared it is blocked, and is refused when it is for someone off the roster, on the private line, or dated ahead of the receiver's clock. A member who leaves the guild loses their sheet.
-- [ ] **Cards for offline members** through the same exchange (so a member's own crew card reaches guildmates who were offline when it was sent). Not built: only the companion's sheets travel this way so far.
+- [x] **Cards for offline members** through the same exchange (`Crew.lua`, `Relay.lua`), so a member's own crew card, recipes included, reaches guildmates who were offline when it was sent. Built and passes the mock, not yet seen in game.
+  - **A card is kept whole.** Its messages, from the `R` to a new closing message `F`, are kept as one line of text exactly as they were sent (the transcript). `1 F id revision hash` says when the card last changed and gives the hash of that text. A guildmate who heard every message works out the same hash and from then on holds a copy that can be passed on. A card that says what the last one said keeps its revision, so logging in again isn't news.
+  - **Passing on** uses the relay's own messages (`D N I W Y`) and the same trusted ranks, because a card someone else hands over can't be checked. Cards are a list of their own with a digest of their own, since they change far more often than sheets. Their offer waits 70 seconds longer after a hello, so the cards of members who are online go round by themselves first and only the rest is asked for.
+  - **Reading one** runs the transcript through the very handlers that read a live card, so there is one set of checks. A copy is marked with who passed it on, is dated when it last changed, and gives way to the member's own card the moment that is heard.
+  - **Refused:** a card from a rank that isn't trusted, one that doesn't match its hash, one dated ahead of the clock, one for someone off the roster, blocked, or wiped by an officer since, one for your own character, and one older than what the member was last heard saying. A copy passed on by someone who was blocked afterwards is hidden and replaced by anyone else's.
+  - **A message lost on the way** leaves a card without a revision: it is shown but not passed on. The `F` still says which card was meant, and that one is fetched from a trusted member who has it whole.
+  - Members who log in within five minutes of each other used to miss the cards of everyone who had just re-sent theirs. An officer now answers for those, their own card included.
+  - Not covered: trophy counts (they change too often to ride along), and a guild with no trusted member online when the card went out. Without a trusted rank (`GT companion: 0`) nothing is passed on.
+  - [ ] In game, with two guildmates: one changes gear and logs off; the other logs in later and sees the card "passed on by" you. `/gt companion` on both sides says how many cards are held whole.
+  - [ ] Later: on a hello, send only the `F` and let whoever lacks that revision ask for it, instead of every member sending their whole card again.
 - [ ] **To check in game:**
   - [ ] A guildmate without the app sees gear and professions for a member without the addon, marked "shared by" you. `/gt companion` on both sides.
   - [ ] It keeps to its pace while other traffic is going (tales, crew cards), and in a fight or a dungeon where the game holds addon messages back.
@@ -208,7 +217,7 @@ The companion app itself is a separate project (see below). This is the addon's 
     - A member's own addon sharing its recipes is not stopped by the `GT private` line, which is about Blizzard's site; a block is obeyed.
     - [ ] In game: open each crafting window once and check the "noted" line and `/gt recipes`; learn a recipe; relog and see nothing is lost; with a guildmate, their recipes on the Crafting page and on tooltips.
     - [ ] Run `/gt probe recipes` once more straight after a full restart, before opening any window: its sample lines now say whether `IsPlayerSpell` answers then. If it doesn't, the login check does nothing and a profession is only brought up to date when its window is next opened.
-    - [ ] Still missing: the recipes reach only guildmates who are online when the card goes out or who meet the member later. Cards for offline members (passed on by others, like the companion's sheets) would close that.
+    - [x] Recipes ride on the crew card, so they reach members who were offline through cards for offline members (0.7).
     - [ ] Names are the client's own, so a guild with members on different game languages would see the two sources side by side instead of joined. English only for now.
     - [x] **`/gt probe recipes`** (written, passes the mock). It reports: whether a profession window has been opened since the addon loaded; what `GetAllRecipeIDs` and `GetRecipeInfo` give, by profession; whether the spellbook knows a recipe as a spell; what the client calls a recipe, and one early recipe from each profession the character may not have; how the game's numbers and names compare with the companion's sheet for this character; and what the learned recipes would cost to send.
     - [x] **Run it** (build 71309, a character with Engineering and Mining; one run before any window, one with each window open). What it found:
@@ -341,7 +350,7 @@ who haven't heard about a removal still see the data.
 
 ## Companion app
 
-A separate project, `FishTalesCompanion`, beside this one. The addon must keep working fully
+A separate project, `GuildTalesCompanion`, beside this one. The addon must keep working fully
 without it. The app path is never live: its data is as fresh as your last login or `/reload`.
 
 - [x] **Renamed with the addon.** The app is Guild Tales Companion and writes the `GuildTales_Data` folder, the `GuildTalesCompanionData` table and the title "Guild Tales Data". It carries its settings over from the old name and removes the `FishTales_Data` folder it wrote. The addon still reads both names. Only the project's folder keeps the old name.

@@ -298,7 +298,7 @@ local function Build()
     local cardW = INSET + gridW + 4 + BAR_W + INSET
     local cardH = INSET + gridH + INSET
     window = Skin.Window("GuildTalesIconsFrame", "Guild Tales icons", EDGE + cardW + EDGE,
-        TOP + SEARCH_H + 8 + cardH + 8 + FOOTER_H + 14, "Interface\\Icons\\Trade_Fishing")
+        TOP + SEARCH_H + 8 + cardH + 8 + FOOTER_H + 14, ns.ICON)
     window:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     window:SetFrameStrata("DIALOG")
     window:SetScale(ns.settings.scale or 1)
