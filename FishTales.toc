@@ -21,6 +21,7 @@ Moderation.lua
 Lookout.lua
 Relay.lua
 Crafts.lua
+Tooltips.lua
 Skin.lua
 Toast.lua
 FeedUI.lua

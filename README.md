@@ -121,7 +121,7 @@ after a `/reload`:
 New-Item -ItemType Junction -Path "F:\Games\World of Warcraft\_forever_\Interface\AddOns\FishTales" -Target "C:\Users\mattm\Documents\GitHub\FishTales"
 ```
 
-New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 added `Moderation.lua` and `Icons.lua`; 0.5 adds `FeedUI.lua`; 0.6 adds `Members.lua`, `RosterUI.lua`, `ProfileUI.lua`, `MemberMenu.lua`, `Lookout.lua`, `Companion.lua` and `Relay.lua`, and drops `CrewUI.lua`; the crafting directory adds `Crafts.lua` and `CraftUI.lua`) need a full game restart, not just
+New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 added `Moderation.lua` and `Icons.lua`; 0.5 adds `FeedUI.lua`; 0.6 adds `Members.lua`, `RosterUI.lua`, `ProfileUI.lua`, `MemberMenu.lua`, `Lookout.lua`, `Companion.lua` and `Relay.lua`, and drops `CrewUI.lua`; the crafting directory adds `Crafts.lua`, `CraftUI.lua` and `Tooltips.lua`) need a full game restart, not just
 a `/reload`.
 
 ## Moderation (0.4.1)
@@ -155,6 +155,7 @@ tales and the crew online, and its **Open Fish Tales** button opens the full win
 | `/ft` | Open or close the Daily Catch |
 | `/ft roster`, `/ft trophies`, `/ft settings` | Open that page (`/ft crew` still opens the roster) |
 | `/ft crafting` | Open the Crafting page; `/ft crafting fishing` opens it on one profession (the start of the name is enough) |
+| `/ft tooltips` | Turn the "Can craft" line on item tooltips on or off |
 | `/ft profile Name` | Open a guildmate's profile window (your own without a name) |
 | `/ft away` | Show the "While you were away" summary again after closing it |
 | `/ft companion` | Say whether the companion app's data was found, how many sheets are held and who shared them, and who may share |
@@ -257,6 +258,15 @@ Known recipes come from the companion's sheets only: the game can't read another
 character's recipes, and the addon doesn't share its own yet. Without the app's data
 the page still ranks members who have the addon, with no recipes.
 
+**Item tooltips** use the same data. Hover an item a guildmate can make and its tooltip
+gains a line, "Can craft: Annie, Bo +3"; on a recipe to learn ("Pattern: ...",
+"Formula: ...") the line is "Known by: ...". Members who are online come first, in
+green. The item is tied to a recipe by name, because Blizzard's site and the game number
+recipes differently: a recipe is nearly always named after what it makes, a bar finds
+its "Smelt" recipe, and an enchant shows only on its formula. An item whose recipe is
+named something else gets no line. Nothing is added during a fight. Settings (General,
+"Item tooltips") or `/ft tooltips` switches the lines off.
+
 When you log in (also in progress for 0.6), one toast sums up what changed in the guild
 since you last played: who levelled, joined, left, changed rank or came back after a
 long time. Click it for the list, which sits at the top of the Daily Catch until you
@@ -287,6 +297,7 @@ Drag the window by its title bar; Escape closes it.
 | `Relay.lua` | Passes those sheets between guildmates: who is trusted, what is offered, asked for and sent |
 | `Crafts.lua` | The crafting directory's data: each profession's members by skill, each recipe's crafters |
 | `CraftUI.lua` | The Crafting page: professions, who is highest in each, recipes and who can make them |
+| `Tooltips.lua` | The "Can craft" and "Known by" lines on item tooltips |
 | `RosterUI.lua` | The Roster page: the guild card, filters and the list of every member |
 | `ProfileUI.lua` | The profile window: a member's gear, 3D model, professions, trophies and latest tales |
 | `MemberMenu.lua` | The right-click menu for a member, the copy box, and the entries added to the game's own menus |
@@ -317,8 +328,8 @@ Drag the window by its title bar; Escape closes it.
    "While you were away" and alts under their main (in progress: all built, being tried in game)
 7. **0.7 Harbour Master** - data from the companion app, shared with the guild (reading
    and sharing are built and being tried in game; cards for offline members are not)
-8. **0.8 Company Store** - crafting directory (the Crafting page is built and being tried
-   in game), item tooltips, guild goals, fishing extras
+8. **0.8 Company Store** - crafting directory and item tooltips (both built and being
+   tried in game), guild goals, fishing extras
 
 A companion app (a Windows tray app that pulls guild data from Blizzard's web API) is
 being built as its own project, `FishTalesCompanion`.

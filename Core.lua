@@ -158,6 +158,7 @@ local DEFAULTS = {
     levelAlerts = 1,    -- toast and chat line for guildmates' level-ups: every level (1), every 5th, 10th, or none (0)
     awaySummary = true, -- the "While you were away" summary after logging in
     groupAlts = false,  -- the roster's "Alts" switch: list each alt under its main
+    craftTips = true,   -- item tooltips say which guildmates can make the item
 }
 
 local function InitSaved()
@@ -207,6 +208,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.Mod.Start()
     ns.Relay.Start() -- after Moderation: it asks who the officers are
     ns.MemberMenu.Start()
+    ns.Tooltips.Start()
     ns.Minimap.Start()
 end)
 
@@ -223,6 +225,7 @@ local function Help()
     ns.Print("  /ft scale 130 - window size in percent (80 to 200)")
     ns.Print("  /ft chat - turn chat alerts on or off")
     ns.Print("  /ft toasts - turn popup toasts on or off")
+    ns.Print("  /ft tooltips - turn \"Can craft\" on item tooltips on or off")
     ns.Print("  /ft away - show the \"While you were away\" summary again")
     ns.Print("  /ft companion - what the companion app's data covers, if it is loaded")
     ns.Print("  /ft sync - ask the crew for the last week of tales")
@@ -295,6 +298,10 @@ SlashCmdList["FISHTALES"] = function(input)
         ns.settings.toasts = not ns.settings.toasts
         ns.Print("toasts " .. (ns.settings.toasts and "on" or "off") .. ".")
         ns.UI.Refresh()
+    elseif cmd == "tooltips" or cmd == "tooltip" then
+        ns.Print("item tooltips " .. (ns.Tooltips.Toggle() and "say who in the guild can make the item." or "are left alone."))
+        ns.UI.Refresh()
+        ns.SettingsUI.Refresh()
     elseif cmd == "sync" then
         if ns.Comms.CatchUp(true) then
             ns.Print("asking the crew for the last week of tales...")

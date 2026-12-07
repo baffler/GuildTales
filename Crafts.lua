@@ -7,7 +7,8 @@
 --   known recipes           the sheet only: the game has no way to read another
 --                           character's recipes, and the sheet lists them by the web
 --                           API's own recipe ids, with their names sent alongside
--- Nothing here is saved or sent. CraftUI.lua shows it.
+-- Nothing here is saved or sent. CraftUI.lua shows it, and Tooltips.lua asks it who
+-- can make the item under the mouse.
 local ADDON, ns = ...
 
 local Crafts = {}
@@ -34,7 +35,7 @@ local function ByOnlineThenSkill(a, b)
 end
 
 local function Build()
-    local data = { list = {}, byKey = {}, recipes = {}, recipeCount = 0, crafterCount = 0 }
+    local data = { list = {}, byKey = {}, recipes = {}, byName = {}, recipeCount = 0, crafterCount = 0 }
 
     local function Profession(name, icon, id)
         local key = Key(name)
@@ -117,6 +118,12 @@ local function Build()
     for _, recipe in pairs(data.recipes) do
         recipe.lower = recipe.name:lower()
         table.sort(recipe.crafters, ByOnlineThenSkill)
+        local same = data.byName[recipe.lower]
+        if not same then
+            same = {}
+            data.byName[recipe.lower] = same
+        end
+        same[#same + 1] = recipe
     end
     return data
 end
@@ -178,6 +185,28 @@ function Crafts.Recipes(key, needle)
         end
         if keep then list[#list + 1] = recipe end
     end
+    return list
+end
+
+-- Who knows a recipe called `name` (capitals don't matter): its crafters, online first,
+-- then by skill, or nil when the guild knows no recipe of that name. The sheets list
+-- recipes by the web API's ids, which the game doesn't use, so the name is the only
+-- way to tie one to an item in the game: a recipe is named after what it makes.
+function Crafts.WhoKnows(name)
+    local same = Data().byName[name:lower()]
+    if not same then return nil end
+    if #same == 1 then return same[1].crafters end
+    -- The same name in two professions, or under two ids: everyone, each member once.
+    local list, listed = {}, {}
+    for _, recipe in ipairs(same) do
+        for _, entry in ipairs(recipe.crafters) do
+            if not listed[entry.member.key] then
+                listed[entry.member.key] = true
+                list[#list + 1] = entry
+            end
+        end
+    end
+    table.sort(list, ByOnlineThenSkill)
     return list
 end
 

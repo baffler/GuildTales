@@ -1,0 +1,132 @@
+-- Item tooltips: one line saying which guildmates can make the item under the mouse,
+-- or, on a recipe, which of them already know it.
+--
+--   Can craft: Annie, Bo +3          on something a guildmate can make
+--   Known by: Annie, Bo +3           on "Pattern: ...", "Recipe: ..." and the like
+--
+-- Members who are online come first, in green; the rest are grey. Crafts.lua knows who
+-- knows what, and it ties an item to a recipe by name (a recipe is named after what it
+-- makes), so an item whose recipe is called something else gets no line. Nothing is
+-- added in a fight, and the setting "Item tooltips" (or /ft tooltips) switches it off.
+local ADDON, ns = ...
+
+local Tooltips = {}
+ns.Tooltips = Tooltips
+
+local MAX_NAMES = 3 -- crafters named before "+2"
+local MARK = "|TInterface\\Icons\\Trade_Fishing:0|t "
+local GOLD, GREEN, GREY = "|cffffd100", "|cff40e659", "|cff8c8c8c"
+
+local hooked = false
+local broken = false -- an error here would come back on every item the mouse crosses
+local resets = {}    -- [tooltip] = true where the line's mark is cleared with the tooltip
+local done = {}      -- [tooltip] = true once the line is on what it shows now
+
+-- "Annie, Bo +3" from a recipe's crafters.
+local function Names(crafters)
+    local parts = {}
+    for i = 1, math.min(MAX_NAMES, #crafters) do
+        local member = crafters[i].member
+        parts[i] = (member.online and GREEN or GREY) .. (member.isMe and "you" or member.name:match("^(%S+)") or member.name) .. "|r"
+    end
+    local text = table.concat(parts, GREY .. ", |r")
+    if #crafters > MAX_NAMES then text = text .. GREY .. " +" .. (#crafters - MAX_NAMES) .. "|r" end
+    return text
+end
+
+-- The line for an item called `name`, or nil when no guildmate's recipe matches it.
+function Tooltips.LineFor(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    local Crafts = ns.Crafts
+    local crafters = Crafts.WhoKnows(name)
+    local label = "Can craft"
+    if not crafters then
+        -- Smelting is the one craft named after the work, not the result: "Smelt Copper".
+        local metal = name:match("^(.+) Bar$")
+        crafters = metal and Crafts.WhoKnows("Smelt " .. metal)
+    end
+    if not crafters then
+        -- A recipe to learn: "Pattern: Wicked Leather Gauntlets", "Formula: Enchant ...".
+        local makes = name:match("^%a+: (.+)$")
+        crafters = makes and Crafts.WhoKnows(makes)
+        label = "Known by"
+    end
+    if not crafters or #crafters == 0 then return nil end
+    return MARK .. GOLD .. label .. ":|r " .. Names(crafters)
+end
+
+-- The name of the item a tooltip shows. `data` is what newer clients hand over with it.
+local function ItemName(tooltip, data)
+    local name
+    if tooltip.GetItem then
+        local ok, found = pcall(tooltip.GetItem, tooltip)
+        if ok then name = found end
+    elseif TooltipUtil and TooltipUtil.GetDisplayedItem then
+        local ok, found = pcall(TooltipUtil.GetDisplayedItem, tooltip)
+        if ok then name = found end
+    end
+    if ns.IsSecret(name) then return nil end -- hidden from addons here: it can't even be compared
+    if name == nil and type(data) == "table" and not ns.IsSecret(data.id) and type(data.id) == "number" then
+        local read = (C_Item and (C_Item.GetItemNameByID or C_Item.GetItemInfo)) or GetItemInfo
+        if read then
+            local ok, found = pcall(read, data.id)
+            if ok then name = found end
+        end
+    end
+    if ns.IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+local function OnItem(tooltip, data)
+    if not ns.settings or not ns.settings.craftTips then return end
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    if done[tooltip] then return end -- a recipe's tooltip is filled in twice
+    if InCombatLockdown and InCombatLockdown() then return end
+    if not ns.db or not ns.GuildName() then return end
+    local name = ItemName(tooltip, data)
+    local line = name and Tooltips.LineFor(name)
+    if not line then return end
+    if resets[tooltip] then done[tooltip] = true end
+    tooltip:AddLine(line, 1, 1, 1)
+end
+
+local function Safely(tooltip, data)
+    if broken then return end
+    local ok, err = pcall(OnItem, tooltip, data)
+    if not ok then
+        broken = true
+        geterrorhandler()(err)
+    end
+end
+
+-- Turns the lines on or off; says which it is now.
+function Tooltips.Toggle()
+    ns.settings.craftTips = not ns.settings.craftTips
+    return ns.settings.craftTips
+end
+
+function Tooltips.Start()
+    if hooked then return end
+    hooked = true
+    local tips = { GameTooltip, ItemRefTooltip }
+    for i = 1, 2 do
+        local tooltip = tips[i]
+        if tooltip and tooltip.HookScript then
+            local ok = pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil end)
+            resets[tooltip] = ok or nil
+        end
+    end
+    -- Newer clients hand every item tooltip to a list of callbacks; older ones run a
+    -- script on the tooltip itself.
+    local itemType = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and itemType then
+        local ok = pcall(TooltipDataProcessor.AddTooltipPostCall, itemType, Safely)
+        if ok then return end
+    end
+    for i = 1, 2 do
+        local tooltip = tips[i]
+        if tooltip and tooltip.HookScript then
+            pcall(tooltip.HookScript, tooltip, "OnTooltipSetItem", function(self) Safely(self) end)
+        end
+    end
+end

@@ -207,8 +207,9 @@ function SettingsUI.Build(parent)
     AddSize(sizes, "Window", "Scales the whole Fish Tales window", "scale")
     AddSize(sizes, "Toasts", "Scales the popups for guildmates' tales", "toastScale")
 
-    local button = NewGroup(general, sizes, "Minimap", 1)
+    local button = NewGroup(general, sizes, "Minimap and tooltips", 2)
     AddToggle(button, "Minimap button", "Without it, open the window with /ft", "minimap")
+    AddToggle(button, "Item tooltips", "Say which guildmates can make an item, or already know a recipe", "craftTips")
 
     -- Alerts: what interrupts you, and how.
     local alertsPage = NewPage("alerts")
