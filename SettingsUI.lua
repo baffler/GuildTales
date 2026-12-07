@@ -1,5 +1,6 @@
--- The Settings page (the cog in the window's header): a column of cards, each a
--- group of settings with the control on the right of its row.
+-- The Settings page (the cog in the window's header). Its tabs are General and Alerts;
+-- each is a column of cards, a card being a group of settings with the control on the
+-- right of its row.
 local ADDON, ns = ...
 
 local SettingsUI = {}
@@ -15,6 +16,24 @@ local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.8, 2.0, 0.05
 local LOOT = {
     { key = 3, label = "Rare and better" },
     { key = 4, label = "Epic and better" },
+}
+
+local PAGES = {
+    { key = "general", label = "General" },
+    { key = "alerts", label = "Alerts" },
+}
+
+local LEVELS = {
+    { key = 1, label = "Every level" },
+    { key = 5, label = "Every 5" },
+    { key = 10, label = "Every 10" },
+    { key = 0, label = "Off" },
+}
+
+local NEAR = {
+    { key = 3, label = "3 levels" },
+    { key = 5, label = "5 levels" },
+    { key = 10, label = "10 levels" },
 }
 
 local view
@@ -55,14 +74,24 @@ end
 -- Pieces
 ---------------------------------------------------------------------------
 
--- A card with a gold heading and room for `rows` settings, placed under `above`
--- (another card, or nil for the first).
-local function NewGroup(above, heading, rows)
-    local card = Skin.Card(view)
+-- One of the page's sub-pages (the tabs along its top): a frame the groups sit in.
+local function NewPage(key)
+    local page = CreateFrame("Frame", nil, view)
+    page:SetPoint("TOPLEFT", view.tabs, "BOTTOMLEFT", 0, -8)
+    page:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
+    page:Hide()
+    view.pages[key] = page
+    return page
+end
+
+-- A card with a gold heading and room for `rows` settings, on `page`, placed under
+-- `above` (another card, or nil for the first).
+local function NewGroup(page, above, heading, rows)
+    local card = Skin.Card(page)
     if above then
         card:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
     else
-        card:SetPoint("TOPLEFT", view.tabs, "BOTTOMLEFT", 0, -8)
+        card:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
     end
     card:SetSize(COLUMN_W, HEAD_H + rows * ROW_H + 6)
     local title = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -154,26 +183,53 @@ function SettingsUI.Build(parent)
     view:SetAllPoints(parent)
     view:Hide()
 
-    local tabs = Skin.PageTabs(view)
+    view.pages = {}
+    local function ShowPage(key)
+        for name, page in pairs(view.pages) do page:SetShown(name == key) end
+        view.tabs:Select(key)
+    end
+    local tabs = Skin.PageTabs(view, function(key)
+        ShowPage(key)
+        SettingsUI.Refresh()
+    end)
     tabs:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
     tabs:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
-    tabs:SetTabs({ { key = "general", label = "General" } })
+    tabs:SetTabs(PAGES)
     view.tabs = tabs
 
     local version = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     version:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
     version:SetText("Fish Tales " .. ns.VERSION .. "  -  /ft help lists every command")
 
-    local sizes = NewGroup(nil, "Size", 2)
+    -- General: how the window looks and what its pages show.
+    local general = NewPage("general")
+    local sizes = NewGroup(general, nil, "Size", 2)
     AddSize(sizes, "Window", "Scales the whole Fish Tales window", "scale")
     AddSize(sizes, "Toasts", "Scales the popups for guildmates' tales", "toastScale")
 
-    local alerts = NewGroup(sizes, "Alerts", 3)
+    local button = NewGroup(general, sizes, "Minimap", 1)
+    AddToggle(button, "Minimap button", "Without it, open the window with /ft", "minimap")
+
+    -- Alerts: what interrupts you, and how.
+    local alertsPage = NewPage("alerts")
+    local alerts = NewGroup(alertsPage, nil, "Tales", 3)
     AddToggle(alerts, "Toasts", "Pop up guildmates' tales near the top of the screen", "toasts")
     AddToggle(alerts, "Chat alerts", "Print guildmates' tales in the chat window", "chat")
-    AddToggle(alerts, "Minimap button", "Without it, open the window with /ft", "minimap")
+    local levelRow = NewRow(alerts, "Level-up alerts", "Which level-ups pop up; the feed lists them all")
+    local levels = Skin.Segmented(levelRow, LEVELS, function(step)
+        ns.settings.levelAlerts = step
+        Apply()
+    end)
+    levels:SetPoint("RIGHT", levelRow, "RIGHT", 0, 0)
+    refreshers[#refreshers + 1] = function()
+        local step = ns.settings.levelAlerts
+        levels:Select((step == 0 or step == 5 or step == 10) and step or 1)
+    end
 
-    local feed = NewGroup(alerts, "Daily Catch", 1)
+    local login = NewGroup(alertsPage, alerts, "At login", 1)
+    AddToggle(login, "While you were away", "Sum up who levelled, joined, left or changed rank since you last played", "awaySummary")
+
+    local feed = NewGroup(general, button, "Daily Catch", 1)
     local row = NewRow(feed, "Loot in the feed", "The lowest item quality the Daily Catch shows")
     local loot = Skin.Segmented(row, LOOT, function(quality)
         ns.settings.minLoot = quality
@@ -184,6 +240,47 @@ function SettingsUI.Build(parent)
         loot:Select((ns.settings.minLoot or 3) >= 4 and 4 or 3)
     end
 
+    local roster = NewGroup(general, feed, "Roster", 2)
+    local nearRow = NewRow(roster, "Near my level", "How far either side of your level the roster's filter reaches")
+    local near = Skin.Segmented(nearRow, NEAR, function(levels)
+        ns.settings.nearLevels = levels
+        Apply()
+        ns.RosterUI.Refresh()
+    end)
+    near:SetPoint("RIGHT", nearRow, "RIGHT", 0, 0)
+    refreshers[#refreshers + 1] = function()
+        near:Select(ns.settings.nearLevels or 5)
+    end
+
+    -- Your main in this guild: each click picks the next of your characters, then
+    -- "Not set" again. The choice goes out with your crew card (Crew.lua).
+    local mainRow = NewRow(roster, "My main", "Lists your characters in this guild together, under the one you pick")
+    local main = Skin.Button(mainRow, "Not set", 190, 22, function()
+        Skin.Sound()
+        local chars, current = ns.Crew.MyCharacters(), ns.Crew.MyMain()
+        local nextName = chars[1] and chars[1].name or nil
+        for i, c in ipairs(chars) do
+            if c.name == current then nextName = chars[i + 1] and chars[i + 1].name or nil end
+        end
+        ns.Crew.SetMain(nextName)
+        SettingsUI.Refresh()
+        ns.RosterUI.Refresh()
+    end)
+    main:SetPoint("RIGHT", mainRow, "RIGHT", 0, 0)
+    Skin.Tip(main, "My main", function()
+        local names = {}
+        for _, c in ipairs(ns.Crew.MyCharacters()) do names[#names + 1] = c.name end
+        return "Click to pick the next of your characters. Picking one tells guildmates with Fish Tales which characters in this guild are yours.\n\n"
+            .. (#names > 0 and ("Yours so far: " .. table.concat(names, ", ") .. ".") or "None of your characters is in a guild yet.")
+            .. " A character joins the list the first time it logs in with this version, and guildmates see it grouped once the main has logged in after that."
+    end, "ANCHOR_TOP")
+    refreshers[#refreshers + 1] = function()
+        local label = ns.Crew.MyMain() or (ns.GuildName() and "Not set" or "Not in a guild")
+        if main.SetLabel then main:SetLabel(label) else main:SetText(label) end
+        main:SetWidth(190)
+    end
+
+    ShowPage("general")
     view:SetScript("OnShow", SettingsUI.Refresh)
     return view
 end

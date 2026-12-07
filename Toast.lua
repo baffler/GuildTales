@@ -14,9 +14,10 @@ local FADE_IN, HOLD, FADE_OUT = 0.25, 5, 0.8
 local slots = {}
 local waiting = {}
 
-local function Display(slot, icon, text)
+local function Display(slot, icon, text, onClick)
     slot.icon:SetIcon(icon)
     slot.text:SetText(text)
+    slot.onClick = onClick
     slot.age = 0
     slot:SetAlpha(0)
     slot:Show()
@@ -39,7 +40,7 @@ end
 -- A slot that just closed takes the next waiting toast.
 local function OnHide(self)
     local next = table.remove(waiting, 1)
-    if next then Display(self, next.icon, next.text) end
+    if next then Display(self, next.icon, next.text, next.onClick) end
 end
 
 local function NewSlot(index)
@@ -68,8 +69,9 @@ local function NewSlot(index)
     slot:SetScript("OnUpdate", OnUpdate)
     slot:SetScript("OnHide", OnHide)
     slot:SetScript("OnClick", function(self)
+        local onClick = self.onClick
         self:Hide()
-        ns.UI.Show()
+        if onClick then onClick() else ns.UI.Show() end
     end)
     return slot
 end
@@ -78,24 +80,25 @@ function Toast.ApplyScale()
     for _, slot in pairs(slots) do slot:SetScale(ns.settings.toastScale or 1) end
 end
 
-function Toast.Show(icon, text)
+-- A click opens the Daily Catch, or does `onClick` when one is given.
+function Toast.Show(icon, text, onClick)
     if not ns.settings.toasts then return end
     for i = 1, MAX_SHOWN do
         if not slots[i] then slots[i] = NewSlot(i) end
         if not slots[i]:IsShown() then
-            Display(slots[i], icon, text)
+            Display(slots[i], icon, text, onClick)
             return
         end
     end
     if #waiting >= MAX_WAITING then table.remove(waiting, 1) end
-    waiting[#waiting + 1] = { icon = icon, text = text }
+    waiting[#waiting + 1] = { icon = icon, text = text, onClick = onClick }
 end
 
 ns.Feed.OnChange(function(tale, reason, quiet, name)
     if not tale or quiet or tale.sample then return end
     if reason == "add" then
         if tale.own or not ns.Feed.Visible(tale, nil) then return end
-        Toast.Show(ns.Feed.Icon(tale), ns.Feed.Line(tale))
+        if ns.Feed.Alerts(tale) then Toast.Show(ns.Feed.Icon(tale), ns.Feed.Line(tale)) end
     elseif reason == "cheer" then
         if not tale.own or name == ns.player.name then return end
         Toast.Show(ns.Feed.Icon(tale), name .. " says nice catch on " .. ns.Feed.Subject(tale) .. "!")

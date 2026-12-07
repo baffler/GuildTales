@@ -112,12 +112,24 @@ local function FillBoardRow(row, item)
 end
 
 local function NewRankRow(parent, index)
-    local row = CreateFrame("Frame", nil, parent)
+    local row = CreateFrame("Button", nil, parent)
     if index % 2 == 0 then
         local stripe = row:CreateTexture(nil, "BACKGROUND")
         stripe:SetAllPoints()
         stripe:SetColorTexture(1, 1, 1, 0.03)
     end
+    -- Click for the member's profile, right-click for the member menu.
+    Skin.RowHighlight(row)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+        if not self.who then return end
+        if button == "RightButton" then
+            ns.MemberMenu.Show(self, self.who)
+        else
+            Skin.Sound()
+            ns.ProfileUI.Show(self.who)
+        end
+    end)
     local me = row:CreateTexture(nil, "BORDER")
     me:SetAllPoints()
     me:SetColorTexture(1, 0.82, 0, 0.14)
@@ -140,6 +152,7 @@ local function NewRankRow(parent, index)
 end
 
 local function FillRankRow(row, entry)
+    row.who = entry.name
     row.rank:SetText((RANK_COLORS[entry.place] or "|cff808080") .. entry.place .. "|r")
     row.name:SetText("|c" .. ns.ClassHex(entry.class) .. entry.name .. "|r")
     row.value:SetText(entry.value)

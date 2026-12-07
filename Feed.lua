@@ -6,12 +6,19 @@
 --   who    character name, class its class token ("HUNTER")
 --   g      guild the tale belongs to (nil for a guildless character's own tales)
 --   own    true for this character's own tales
+--   seen   true for a tale this client worked out from the guild roster (Lookout.lua)
+--          rather than one its subject told. Seen tales are never sent to anyone.
 --   cheers names of guildmates who pressed "Nice catch!" (nil when none)
 --   kind   "loot" | "level" | "prof" | "legacy", plus the fields for that kind:
 --     loot    item ("item:19970"), name, q (quality 0-6), crafted
---     level   level
+--     level   level (and `from`, on a seen tale that covers more than one level)
 --     prof    prof (name), skill, icon (texture file id)
 --     legacy  ach (achievement id), name, pts (Legacy points awarded)
+--   and the kinds only the roster gives, always seen:
+--     join    level
+--     leave   level
+--     rank    rank (the name of the rank they were promoted to)
+--     back    days (how long they had been away)
 local ADDON, ns = ...
 
 local Feed = {}
@@ -33,6 +40,14 @@ local ICON_UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
 local ICON_LEVEL = 1386545 -- a golden figure with raised arms (file number, picked with /ft icons)
 local ICON_PROF = "Interface\\Icons\\Trade_Fishing"
 local ICON_LEGACY = "Interface\\Icons\\INV_Misc_Book_09"
+local ICON_JOIN = "Interface\\Icons\\INV_Misc_GroupNeedMore"
+local ICON_LEAVE = "Interface\\Icons\\Ability_Vanish"
+local ICON_RANK = "Interface\\Icons\\INV_Misc_Ribbon_01"
+local ICON_BACK = "Interface\\Icons\\INV_Misc_Spyglass_03"
+
+-- The kinds the Daily Catch's Guild tab shows.
+local GUILD_KINDS = { join = true, leave = true, rank = true, back = true }
+local TWIN_SECONDS = 7 * 86400
 
 local byId = {}      -- [id] = tale, for every tale in the feed
 local listeners = {}
@@ -69,6 +84,21 @@ function Feed.Init()
     end
 end
 
+-- A level-up can reach the feed twice: told by the member's own addon, and seen on the
+-- guild roster by this one. Returns the tale already here for the same level-up, and
+-- where it is in the feed.
+local function Twin(tale)
+    local feed = ns.db.feed
+    for i = 1, #feed do
+        local other = feed[i]
+        if other.kind == "level" and other.who == tale.who and other.level == tale.level and other.g == tale.g
+            and not other.sample and not other.test and math.abs((other.t or 0) - (tale.t or 0)) < TWIN_SECONDS then
+            return other, i
+        end
+    end
+    return nil
+end
+
 -- Puts the tale where its time belongs (catch-up tales can be hours old).
 -- Returns false when the tale was already known or is too old to keep.
 function Feed.Add(tale, quiet)
@@ -77,6 +107,18 @@ function Feed.Add(tale, quiet)
         if byId[tale.id] or ns.db.removed[tale.id] then return false end
     end
     if not tale.own and ns.Mod and ns.Mod.Rejects(tale) then return false end
+    local replaced = false
+    if tale.kind == "level" and not tale.sample and not tale.test then
+        local twin, index = Twin(tale)
+        if twin and tale.seen then return false end -- already told, by them or by the roster
+        if twin and twin.seen then
+            -- Their own tale takes the place of the one worked out here, and keeps its cheers.
+            if type(twin.cheers) == "table" and type(tale.cheers) ~= "table" then tale.cheers = twin.cheers end
+            table.remove(feed, index)
+            if twin.id then byId[twin.id] = nil end
+            replaced = true
+        end
+    end
     if tale.id then
         byId[tale.id] = tale
     end
@@ -91,7 +133,11 @@ function Feed.Add(tale, quiet)
         if old.id then byId[old.id] = nil end
         if old == tale then return false end
     end
-    Notify(tale, "add", quiet and true or false)
+    if replaced then
+        Notify(nil, "clear") -- the lists redraw; nobody is alerted a second time
+    else
+        Notify(tale, "add", quiet and true or false)
+    end
     return true
 end
 
@@ -158,13 +204,44 @@ end
 -- Filtering
 ---------------------------------------------------------------------------
 
--- `kind` is the chip picked in the window, nil for "All".
+-- Joins, leaves, promotions and returns: news about the guild rather than something a
+-- member did. The Daily Catch lists these on its Guild tab, apart from the feed.
+function Feed.IsGuildNews(tale)
+    return GUILD_KINDS[tale.kind] == true
+end
+
+-- Whether a tale may be shown at all here: right guild, not blocked, loot good enough.
+-- `kind` narrows it to one kind (the chip picked in the window), or to guild news
+-- with "guild"; nil lets every kind through.
 function Feed.Visible(tale, kind)
     if tale.g ~= ns.GuildName() then return false end
     if not tale.own and ns.Mod and ns.Mod.IsBlocked(tale.who) then return false end
-    if kind and tale.kind ~= kind then return false end
+    if kind == "guild" then
+        if not GUILD_KINDS[tale.kind] then return false end
+    elseif kind and tale.kind ~= kind then
+        return false
+    end
     if tale.kind == "loot" and (tale.q or 0) < (ns.settings.minLoot or 3) then return false end
     return true
+end
+
+-- Whether a guildmate's tale is worth interrupting you for. Returns two answers:
+-- pop up a toast, and print a line in chat. The feed lists the tale either way.
+function Feed.Alerts(tale)
+    if tale.kind == "level" then
+        -- "Level-up alerts": every level, every 5th or 10th, or none. A seen tale can
+        -- cover several levels at once; it counts if it passed a step on the way.
+        local step = ns.settings.levelAlerts or 1
+        if step == 0 then return false, false end
+        local to = tale.level or 0
+        local from = tale.from or (to - 1)
+        if math.floor(to / step) <= math.floor(from / step) then return false, false end
+    elseif tale.kind == "join" then
+        return true, false -- the game prints its own line in chat
+    elseif tale.kind == "leave" then
+        return false, false -- the game's chat line is enough
+    end
+    return true, true
 end
 
 ---------------------------------------------------------------------------
@@ -190,6 +267,15 @@ function Feed.Describe(tale)
             return "earned " .. GOLD .. pts .. " Legacy point" .. (pts == 1 and "" or "s") .. "|r: " .. tostring(tale.name)
         end
         return "completed a Legacy challenge: " .. GOLD .. tostring(tale.name) .. "|r"
+    elseif tale.kind == "join" then
+        return "joined the guild"
+    elseif tale.kind == "leave" then
+        return "left the guild"
+    elseif tale.kind == "rank" then
+        return "was promoted to " .. GOLD .. tostring(tale.rank):gsub("|", "||") .. "|r"
+    elseif tale.kind == "back" then
+        local days = tale.days or 30
+        return "is back after " .. GOLD .. days .. " days|r away"
     end
     return "did something worth a tale"
 end
@@ -204,6 +290,8 @@ function Feed.Subject(tale)
         return tostring(tale.skill) .. " " .. tostring(tale.prof)
     elseif tale.kind == "legacy" then
         return tostring(tale.name)
+    elseif tale.kind == "rank" then
+        return "the promotion"
     end
     return "that"
 end
@@ -231,6 +319,14 @@ function Feed.Icon(tale)
             if ok and icon and not ns.IsSecret(icon) then return icon end
         end
         return ICON_LEGACY
+    elseif tale.kind == "join" then
+        return ICON_JOIN
+    elseif tale.kind == "leave" then
+        return ICON_LEAVE
+    elseif tale.kind == "rank" then
+        return ICON_RANK
+    elseif tale.kind == "back" then
+        return ICON_BACK
     end
     return ICON_UNKNOWN
 end
@@ -284,7 +380,8 @@ Feed.OnChange(function(tale, reason, quiet, name)
     if not tale or quiet or tale.sample or not ns.settings.chat then return end
     if reason == "add" then
         if tale.own or not Feed.Visible(tale, nil) then return end
-        ns.Print(Feed.Line(tale))
+        local _, inChat = Feed.Alerts(tale)
+        if inChat then ns.Print(Feed.Line(tale)) end
     elseif reason == "cheer" then
         if not tale.own or name == ns.player.name then return end
         ns.Print(name .. " says nice catch on " .. Feed.Subject(tale) .. "!")

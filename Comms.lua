@@ -497,7 +497,8 @@ local function Serve(qid, mode, age)
         local taleAge = now - (tale.t or 0)
         if taleAge > age then break end
         if taleAge < 0 then taleAge = 0 end
-        if tale.g == guild and not tale.sample and not tale.test and (mode == "a" or tale.own) then
+        -- Seen tales stay with the client that worked them out: each has its own roster.
+        if tale.g == guild and not tale.sample and not tale.test and not tale.seen and (mode == "a" or tale.own) then
             local record = Record(tale, taleAge)
             if record then records[#records + 1] = record end
         end
@@ -636,6 +637,12 @@ end
 -- Sends in turn, paced, behind anything already waiting.
 function Comms.Queue(text)
     if #text <= MAX_BYTES then Enqueue({ text = text, paced = true }) end
+end
+
+-- How many messages are waiting to go out. The queue holds a limited number and drops
+-- what doesn't fit, so a file with a lot to send (Relay.lua) feeds it a few at a time.
+function Comms.Backlog()
+    return #queue
 end
 
 ---------------------------------------------------------------------------

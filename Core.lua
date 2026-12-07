@@ -154,6 +154,10 @@ local DEFAULTS = {
     minLoot = 3,       -- lowest item quality shown in the feed (3 rare, 4 epic)
     minimap = true,     -- show the minimap button
     minimapAngle = 215, -- where the button sits around the minimap, in degrees
+    nearLevels = 5,     -- the roster's "Near my level" filter: how many levels either way
+    levelAlerts = 1,    -- toast and chat line for guildmates' level-ups: every level (1), every 5th, 10th, or none (0)
+    awaySummary = true, -- the "While you were away" summary after logging in
+    groupAlts = false,  -- the roster's "Alts" switch: list each alt under its main
 }
 
 local function InitSaved()
@@ -197,7 +201,12 @@ ns.On("PLAYER_LOGIN", function()
     ns.Trackers.Start()
     ns.Crew.Start()
     ns.Stats.Start()
+    ns.Lookout.Start() -- before Members: after a /reload its very first read is already complete
+    ns.Companion.Start() -- before Members too: it drops the sheet of a member that read finds gone
+    ns.Members.Start() -- before Moderation, which asks it for ranks
     ns.Mod.Start()
+    ns.Relay.Start() -- after Moderation: it asks who the officers are
+    ns.MemberMenu.Start()
     ns.Minimap.Start()
 end)
 
@@ -208,10 +217,13 @@ end)
 local function Help()
     ns.Print("version " .. ns.VERSION .. " - commands:")
     ns.Print("  /ft - open or close the Daily Catch")
-    ns.Print("  /ft crew, /ft trophies, /ft settings - open that page")
+    ns.Print("  /ft roster, /ft trophies, /ft settings - open that page")
+    ns.Print("  /ft profile Name - open a member's profile (your own if you leave the name out)")
     ns.Print("  /ft scale 130 - window size in percent (80 to 200)")
     ns.Print("  /ft chat - turn chat alerts on or off")
     ns.Print("  /ft toasts - turn popup toasts on or off")
+    ns.Print("  /ft away - show the \"While you were away\" summary again")
+    ns.Print("  /ft companion - what the companion app's data covers, if it is loaded")
     ns.Print("  /ft sync - ask the crew for the last week of tales")
     ns.Print("  /ft loot rare || epic - lowest loot quality to show")
     ns.Print("  /ft who - guildmates online with Fish Tales")
@@ -233,9 +245,33 @@ SlashCmdList["FISHTALES"] = function(input)
     local cmd, rest = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if cmd == "" then
         ns.UI.Toggle()
-    elseif cmd == "crew" or cmd == "trophies" or cmd == "settings" then
+    elseif cmd == "roster" or cmd == "crew" or cmd == "trophies" or cmd == "settings" then
         ns.UI.Show()
-        ns.UI.SetView(cmd)
+        ns.UI.SetView(cmd) -- "crew" still opens the roster, which replaced it
+    elseif cmd == "profile" then
+        -- Names keep their capitals, so take the words from the input as typed.
+        local name = (input or ""):match("^%s*%S+%s+(.-)%s*$")
+        if not name or name == "" then
+            ns.ProfileUI.Show()
+        else
+            local member = ns.Members.Get(name)
+            if member or ns.Crew.Get(name) then
+                ns.ProfileUI.Show(member and member.name or name)
+            else
+                ns.Print("no guildmate called " .. name .. " found. Check the spelling.")
+            end
+        end
+    elseif cmd == "away" then
+        if not ns.settings.awaySummary then
+            ns.Print("the \"While you were away\" summary is switched off in Settings.")
+        elseif ns.Lookout.ShowAway() then
+            ns.UI.Show()
+            ns.UI.SetView("feed")
+        else
+            ns.Print("nothing to report from while you were away.")
+        end
+    elseif cmd == "companion" then
+        ns.Companion.Print()
     elseif cmd == "scale" then
         local percent = tonumber(rest)
         if not percent then

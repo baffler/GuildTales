@@ -1,5 +1,5 @@
 -- The Fish Tales window: the frame, its header and the tabs along the bottom. Each
--- page builds itself into the window's content area (FeedUI, CrewUI, TrophyUI and
+-- page builds itself into the window's content area (FeedUI, RosterUI, TrophyUI and
 -- SettingsUI).
 local ADDON, ns = ...
 
@@ -17,10 +17,10 @@ local COG = "Interface\\Buttons\\UI-OptionsButton"
 -- the header opens it.
 local TABS = {
     { key = "feed", label = "Daily Catch" },
-    { key = "crew", label = "Crew" },
+    { key = "roster", label = "Roster" },
     { key = "trophies", label = "Trophies" },
 }
-local TITLES = { feed = "Daily Catch", crew = "Crew", trophies = "Trophies", settings = "Settings" }
+local TITLES = { feed = "Daily Catch", roster = "Roster", trophies = "Trophies", settings = "Settings" }
 
 local frame
 local currentView = "feed"
@@ -127,7 +127,7 @@ local function Build()
 
     frame.views = {
         feed = ns.FeedUI.Build(body),
-        crew = ns.CrewUI.Build(body, 0, 0),
+        roster = ns.RosterUI.Build(body),
         trophies = ns.TrophyUI.Build(body, 0, 0),
         settings = ns.SettingsUI.Build(body, 0, 0),
     }
@@ -143,10 +143,12 @@ end
 
 function UI.ApplyScale()
     if frame then frame:SetScale(ns.settings.scale or 1) end
+    ns.ProfileUI.ApplyScale() -- the profile window is the same size as this one
 end
 
--- "feed", "crew", "trophies" or "settings".
+-- "feed", "roster", "trophies" or "settings". ("crew" was the roster's name until 0.6.)
 function UI.SetView(name)
+    if name == "crew" then name = "roster" end
     if not frame or not frame.views[name] then return end
     currentView = name
     if name ~= "settings" then lastPage = name end
@@ -154,7 +156,7 @@ function UI.SetView(name)
     frame.tabs:Select(name)
     if name == "settings" then frame.cog:LockHighlight() else frame.cog:UnlockHighlight() end
     UI.Refresh()
-    if name == "crew" then ns.CrewUI.Refresh() end
+    if name == "roster" then ns.RosterUI.Refresh() end
     if name == "trophies" then ns.TrophyUI.Refresh() end
     if name == "settings" then ns.SettingsUI.Refresh() end
 end

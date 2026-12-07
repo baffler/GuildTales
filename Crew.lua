@@ -8,6 +8,9 @@
 --   1  E  id  slot=itemString  slot=itemString ...      as many messages as it takes
 --   1  V  id  more  slot=appearanceID ...               what each slot looks like (transmog
 --        included); more is 0 for the first message of a set, 1 for the rest
+--   1  K  id  main  name  name ...                      for members who chose a main: its
+--        name, then this account's characters in the guild (the main among them). An
+--        empty main takes the choice back. Versions before 0.6 ignore it.
 --
 -- A card is shared at login, when gear, level or professions change, and again when
 -- someone else logs in (so they get the cards of everyone online).
@@ -21,6 +24,8 @@ local SHARE_DELAY = 8        -- seconds of quiet before a change is shared
 local GREET_COOLDOWN = 300   -- at most one re-share for newcomers per five minutes
 local MAX_ITEM = 120
 local MAX_PROFS = 8
+local MAX_KIN = 12           -- characters listed with a main
+local MAX_KIN_BYTES = 250    -- one addon message holds 255
 
 local listeners = {}
 local lastSignature
@@ -75,6 +80,61 @@ end
 function Crew.Get(name)
     local cards = Cards(false)
     return cards and cards[name] or nil
+end
+
+---------------------------------------------------------------------------
+-- Your characters, and which is the main
+---------------------------------------------------------------------------
+
+-- The saved data is shared by every character on the account, so the addon knows
+-- which characters in this guild are yours: each is noted when it logs in.
+--   ns.db.chars[guild][name] = { class =, level =, at = }
+--   ns.db.mains[guild] = the main's name, or false once the choice was taken back
+local function Chars(create)
+    local guild = ns.GuildName()
+    if not guild or not ns.db then return nil end
+    if type(ns.db.chars) ~= "table" then
+        if not create then return nil end
+        ns.db.chars = {}
+    end
+    if type(ns.db.chars[guild]) ~= "table" then
+        if not create then return nil end
+        ns.db.chars[guild] = {}
+    end
+    return ns.db.chars[guild]
+end
+
+-- Your characters in this guild that have logged in with this version or later,
+-- sorted by name: { { name =, class =, level = }, ... }
+function Crew.MyCharacters()
+    local list = {}
+    for name, c in pairs(Chars(false) or {}) do
+        if type(name) == "string" and type(c) == "table" then
+            list[#list + 1] = { name = name, class = c.class, level = c.level }
+        end
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+-- The main you chose for this guild, or nil. It has to be one of your characters.
+function Crew.MyMain()
+    local guild = ns.GuildName()
+    local mains = ns.db and ns.db.mains
+    local main = guild and type(mains) == "table" and mains[guild] or nil
+    local chars = Chars(false)
+    if type(main) ~= "string" or not chars or not chars[main] then return nil end
+    return main
+end
+
+-- Picks the main (nil takes the choice back) and tells the guild.
+function Crew.SetMain(name)
+    local guild = ns.GuildName()
+    if not guild or not ns.db then return end
+    if type(ns.db.mains) ~= "table" then ns.db.mains = {} end
+    local chars = Chars(false)
+    ns.db.mains[guild] = (name and chars and chars[name]) and name or false
+    Crew.Share(true)
 end
 
 ---------------------------------------------------------------------------
@@ -158,7 +218,18 @@ local function BuildOwn()
     local raceID, sex
     if UnitRace then raceID = select(3, UnitRace("player")) end
     if UnitSex then sex = UnitSex("player") end
+    -- With a main chosen, the card names it and lists your characters, so guildmates
+    -- can group them. Both ends have to agree: see Members.lua.
+    local main, kin = Crew.MyMain(), nil
+    if main then
+        kin = {}
+        for _, c in ipairs(Crew.MyCharacters()) do
+            if #kin < MAX_KIN then kin[#kin + 1] = c.name end
+        end
+    end
     return {
+        main = main,
+        kin = kin,
         class = ns.player.class,
         race = type(raceID) == "number" and raceID or 0,
         sex = type(sex) == "number" and sex or 0,
@@ -176,6 +247,8 @@ local function Signature(card)
     for slot = 1, NUM_SLOTS do parts[#parts + 1] = card.gear[slot] or "" end
     for _, prof in ipairs(card.profs) do parts[#parts + 1] = prof.name .. prof.skill end
     for slot = 1, NUM_SLOTS do parts[#parts + 1] = card.looks and card.looks[slot] or "" end
+    parts[#parts + 1] = card.main or ""
+    parts[#parts + 1] = table.concat(card.kin or {}, ",")
     return table.concat(parts, "|")
 end
 
@@ -189,6 +262,20 @@ local function Broadcast(card)
     end
     Comms.Queue(Comms.Pack(Comms.PROTOCOL, "R", Comms.NewMessageId(), card.class, card.race, card.sex,
         card.level, table.concat(worn), table.concat(profs, ";")))
+
+    -- The main, for members who chose one or took the choice back. Names are dropped
+    -- from the end of the list until the message fits.
+    local mains = ns.db.mains
+    if card.main or (type(mains) == "table" and mains[ns.GuildName() or ""] == false) then
+        local fields = { Comms.Pack(Comms.PROTOCOL, "K", Comms.NewMessageId(), Comms.Clean(card.main or "", 40)) }
+        for _, name in ipairs(card.kin or {}) do fields[#fields + 1] = Comms.Clean(name, 40) end
+        local text = table.concat(fields, "\t")
+        while #text > MAX_KIN_BYTES and #fields > 1 do
+            table.remove(fields)
+            text = table.concat(fields, "\t")
+        end
+        Comms.Queue(text)
+    end
 
     -- Gear, then looks, each packed into as few messages as it fits.
     local fields, size, head, sentAny = {}, 0, nil, false
@@ -222,6 +309,11 @@ end
 -- Re-reads this character and shares the card if anything changed (or `force`).
 function Crew.Share(force)
     if not ns.db then return end
+    -- Note this character as one of yours in this guild.
+    local chars = Chars(true)
+    if chars then
+        chars[ns.player.name] = { class = ns.player.class, level = (UnitLevel and UnitLevel("player")) or nil, at = time() }
+    end
     local card = BuildOwn()
     local cards = Cards(true)
     if cards then
@@ -348,6 +440,25 @@ local function OnLooks(f, sender)
     Notify()
 end
 
+-- Their main and their characters, as they tell it. Members.lua only groups two
+-- characters when each one's card names the other.
+local function OnKin(f, sender)
+    local Comms = ns.Comms
+    local card = CardFor(sender)
+    if not card then return end
+    local main = Comms.Clean(f[4] or "", 40)
+    if main == "" then
+        card.main, card.kin = nil, nil
+    else
+        card.main, card.kin = main, {}
+        for i = 5, math.min(#f, 4 + MAX_KIN) do
+            local name = Comms.Clean(f[i], 40)
+            if name ~= "" then card.kin[#card.kin + 1] = name end
+        end
+    end
+    Notify()
+end
+
 ---------------------------------------------------------------------------
 -- Startup
 ---------------------------------------------------------------------------
@@ -356,6 +467,7 @@ function Crew.Start()
     ns.Comms.Handle("R", OnCard)
     ns.Comms.Handle("E", OnGear)
     ns.Comms.Handle("V", OnLooks)
+    ns.Comms.Handle("K", OnKin)
     RefreshMirror()
 
     -- Someone just logged in: let them have this card too, a little after they settle.

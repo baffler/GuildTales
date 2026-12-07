@@ -234,7 +234,8 @@ function GuildTab.Refresh()
     wipe(visible)
     local feed = ns.db.feed
     for i = 1, #feed do
-        if ns.Feed.Visible(feed[i], nil) then visible[#visible + 1] = feed[i] end
+        -- Members' tales only: the guild window has its own news of who joined and left.
+        if ns.Feed.Visible(feed[i], nil) and not ns.Feed.IsGuildNews(feed[i]) then visible[#visible + 1] = feed[i] end
     end
     panel.list:SetItems(visible)
 

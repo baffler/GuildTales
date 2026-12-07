@@ -34,10 +34,7 @@ local RESEND_COOLDOWN = 300
 local PENDING_SECONDS = 120        -- how long an action waits for the roster to name its sender's rank
 local WIPE_MARGIN = 120            -- caught-up tale times are approximate
 
-local ranks = {}       -- [short name, lowercased] = rank index, from the roster
-local rosterNames = {} -- [lowercased] = the name as the roster spells it
-local infoRanks        -- officer ranks from the guild info text, nil when it has none
-local infoBlocks = {}  -- [lowercased name] = true, from the guild info text
+-- Ranks and the guild info text's lines come from Members.lua, the one reader of both.
 local pending = {}     -- { f =, sender =, at = } actions waiting for the roster
 local lastResend = 0   -- when this client last re-sent the list, or saw an officer do it
 
@@ -96,57 +93,18 @@ local function Short(name)
     return ns.ShortName(name)
 end
 
-local function ReadRoster()
-    if not (GetNumGuildMembers and GetGuildRosterInfo) then return end
-    local ok, total = pcall(GetNumGuildMembers)
-    if not ok or ns.IsSecret(total) or type(total) ~= "number" then return end
-    wipe(ranks)
-    wipe(rosterNames)
-    for i = 1, total do
-        local okRow, name, _, rankIndex = pcall(GetGuildRosterInfo, i)
-        local short = okRow and Short(name)
-        if short and type(rankIndex) == "number" and not ns.IsSecret(rankIndex) then
-            ranks[Key(short)] = rankIndex
-            rosterNames[Key(short)] = short
-        end
-    end
-end
-
-local function ReadInfoText()
-    infoRanks = nil
-    wipe(infoBlocks)
-    if not GetGuildInfoText then return end
-    local ok, text = pcall(GetGuildInfoText)
-    if not ok or type(text) ~= "string" or ns.IsSecret(text) then return end
-    for line in (text .. "\n"):gmatch("(.-)\n") do
-        local lower = line:lower()
-        local count = lower:match("^%s*ft%s+officers%s*:%s*(%d+)")
-        if count then
-            count = tonumber(count)
-            if count and count >= 1 and count <= 10 then infoRanks = count end
-        end
-        local names = lower:match("^%s*ft%s+block%s*:%s*(.-)%s*$")
-        if names then
-            for name in names:gmatch("[^,]+") do
-                name = name:match("^%s*(.-)%s*$")
-                if name ~= "" then infoBlocks[name] = true end
-            end
-        end
-    end
-end
-
 -- The roster's rank index for a name (0 is Guild Master), nil if the roster lacks it.
 function Mod.RankOf(name)
-    return ranks[Key(Short(name))]
+    return ns.Members.RankOf(Short(name))
 end
 
 function Mod.OfficerRanks()
-    return infoRanks or OFFICER_RANKS
+    return ns.Members.OfficerRanks() or OFFICER_RANKS
 end
 
 -- true, false, or nil when the roster doesn't know this sender (yet).
 local function SenderIsOfficer(sender)
-    local rank = ranks[Key(Short(sender))]
+    local rank = Mod.RankOf(sender)
     if rank == nil then return nil end
     return rank < Mod.OfficerRanks()
 end
@@ -169,7 +127,7 @@ end
 function Mod.IsBlocked(name)
     local k = Key(name)
     if k == "" then return false end
-    if infoBlocks[k] then return true end
+    if ns.Members.InfoBlocked(k) then return true end
     local s = State()
     if not s then return false end
     for _, act in pairs(s.actions) do
@@ -233,7 +191,8 @@ local function Notify()
     for i = 1, #listeners do listeners[i]() end
     if ns.UI then ns.UI.Refresh() end
     if ns.GuildTab then ns.GuildTab.Refresh() end
-    if ns.CrewUI then ns.CrewUI.Refresh() end
+    if ns.RosterUI then ns.RosterUI.Refresh() end
+    if ns.ProfileUI then ns.ProfileUI.Refresh() end
     if ns.TrophyUI then ns.TrophyUI.Refresh() end
 end
 
@@ -297,7 +256,7 @@ local function Handle(f, sender)
     if officer == nil then
         -- The roster may not be in yet; ask for it and try again when it arrives.
         if #pending < 50 then pending[#pending + 1] = { f = f, sender = sender, at = time() } end
-        if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end
+        ns.Members.Refresh()
         return
     end
     if not officer then return end
@@ -370,7 +329,8 @@ function Mod.ResolveName(text)
     text = (text or ""):match("^%s*(.-)%s*$")
     if text == "" then return nil end
     local k = Key(text)
-    if rosterNames[k] then return rosterNames[k] end
+    local onRoster = ns.Members.RosterName(text)
+    if onRoster then return onRoster end
     for _, card in ipairs(ns.Crew.List(true)) do
         if Key(card.name) == k then return card.name end
     end
@@ -394,7 +354,7 @@ end
 
 local function Status()
     ns.Print("moderation: the top " .. Mod.OfficerRanks() .. " guild ranks are officers"
-        .. (infoRanks and " (set in the guild info text)." or " (add 'FT officers: 3' to the guild info text to change it)."))
+        .. (ns.Members.OfficerRanks() and " (set in the guild info text)." or " (add 'FT officers: 3' to the guild info text to change it)."))
     ns.Print("you " .. (Mod.IsOfficer() and "are" or "are not") .. " an officer.")
     local blocked = {}
     local s = State()
@@ -403,7 +363,7 @@ local function Status()
             if act.a == "b" then blocked[#blocked + 1] = act.target end
         end
     end
-    for name in pairs(infoBlocks) do blocked[#blocked + 1] = name .. " (info text)" end
+    for _, name in ipairs(ns.Members.InfoBlocks()) do blocked[#blocked + 1] = name .. " (info text)" end
     table.sort(blocked)
     ns.Print("blocked: " .. (#blocked > 0 and table.concat(blocked, ", ") or "nobody") .. ".")
     ns.Print("  /ft mod wipe Name - remove everything from a member, for everyone")
@@ -454,7 +414,7 @@ function Mod.Command(rest)
     else
         if not Mod.IsBlocked(name) then
             ns.Print(name .. " isn't blocked.")
-        elseif infoBlocks[Key(name)] then
+        elseif ns.Members.InfoBlocked(name) then
             ns.Print(name .. " is blocked in the guild info text; take them out of the 'FT block:' line there.")
         elseif Take("u", name, "") then
             ns.Print(name .. " is no longer blocked.")
@@ -470,24 +430,12 @@ function Mod.Start()
     ns.Comms.Handle("M", Handle)
     local s = State()
     if s then Prune(s) end
-    ns.On("GUILD_ROSTER_UPDATE", function()
-        ReadRoster()
-        ReadInfoText()
+    -- Members.lua has read the roster and the info text: ranks and blocks may have changed.
+    ns.Members.OnRoster(function()
         RetryPending()
         Notify()
-    end)
-    ns.On("PLAYER_GUILD_UPDATE", function()
-        ReadRoster()
-        ReadInfoText()
     end)
     ns.Comms.OnHello(function(_, isReply)
         if not isReply then ResendSoon() end
     end)
-    ReadRoster()
-    ReadInfoText()
-    if C_GuildInfo and C_GuildInfo.GuildRoster then
-        pcall(C_GuildInfo.GuildRoster)
-    elseif GuildRoster then
-        pcall(GuildRoster)
-    end
 end

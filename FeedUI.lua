@@ -1,6 +1,10 @@
 -- The Daily Catch page: a search box and filters, a strip of numbers about the guild's
--- week, and the tales themselves, newest first under a heading for each day. The tale
--- rows are shared with the Fish Tales tab on the Guild & Communities window.
+-- week, and the tales themselves, newest first under a heading for each day. Its Feed
+-- tab lists what members did; its Guild tab lists news about the guild (joins, leaves,
+-- promotions, returns) in the same rows. The tale
+-- rows are shared with the Fish Tales tab on the Guild & Communities window. After a
+-- login where the roster had changed, a "While you were away" panel sits above the
+-- list until it is closed (Lookout.lua gathers what goes in it).
 local ADDON, ns = ...
 
 local FeedUI = {}
@@ -10,6 +14,11 @@ local Skin = ns.Skin
 
 local ROW_H = 44
 local DAY_H = 30    -- a day's heading in the list
+local AWAY_HEAD_H = 30  -- the away panel's title row
+local AWAY_LINE_H = 18  -- one kind of change in the away panel
+local AWAY_LINES = 5
+local AWAY_INLINE = 6   -- names on a line before "and 4 more"; the tooltip has them all
+local AWAY_TIP = 30     -- and the most a tooltip lists
 
 local KINDS = {
     { label = "All" },
@@ -18,16 +27,23 @@ local KINDS = {
     { label = "Professions", key = "prof" },
     { label = "Legacy", key = "legacy" },
 }
+-- The page's tabs: members' tales, and news about the guild itself (joins, leaves,
+-- promotions, returns), which Lookout.lua works out from the roster.
+local PAGES = {
+    { key = "feed", label = "Feed" },
+    { key = "guild", label = "Guild" },
+}
 local LOOT = {
     { label = "Rare and better", key = 3 },
     { label = "Epic and better", key = 4 },
 }
 
 -- What the search box looks through.
-local SEARCHED = { "who", "name", "prof" }
+local SEARCHED = { "who", "name", "prof", "rank" }
 
 local view, list
 local items = {}   -- what the list shows: { header =, count = } or { tale =, stripe =, clock = }
+local page = "feed" -- which tab is showing: "feed" or "guild"
 local filterKind = nil
 local search = ""
 local ticker
@@ -53,6 +69,8 @@ local function RowEnter(row)
         GameTooltip:AddLine("Nice catch from " .. table.concat(tale.cheers, ", "), 0.31, 0.76, 0.97, true)
     end
     if tale.test then GameTooltip:AddLine("A test tale: it goes away at your next reload.", 0.5, 0.5, 0.5, true) end
+    if tale.seen then GameTooltip:AddLine("Seen on the guild roster", 0.5, 0.5, 0.5) end
+    if not tale.sample and not tale.test then GameTooltip:AddLine("Click for their profile", 0.5, 0.5, 0.5) end
     GameTooltip:AddLine(ns.Mod.IsOfficer() and not tale.sample and not tale.test and "Right-click to remove for everyone" or "Right-click to remove", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end
@@ -106,7 +124,14 @@ local function RowClick(row, button)
         if tale.id then AskRemove(tale) end
         return
     end
-    if not (tale.kind == "loot" and IsShiftKeyDown and IsShiftKeyDown()) then return end
+    if not (tale.kind == "loot" and IsShiftKeyDown and IsShiftKeyDown()) then
+        -- A plain click opens the profile of whoever the tale is about.
+        if not tale.sample and not tale.test then
+            Skin.Sound()
+            ns.ProfileUI.Show(tale.who)
+        end
+        return
+    end
     local link = ns.Feed.ItemLink(tale)
     if ChatFrameUtil and ChatFrameUtil.InsertLink then
         pcall(ChatFrameUtil.InsertLink, link)
@@ -228,9 +253,16 @@ local function Gather()
     local feed = ns.db.feed
     local lastDay, heading
     local tales = 0
+    local guildPage = page == "guild"
     for i = 1, #feed do
         local tale = feed[i]
-        if ns.Feed.Visible(tale, filterKind) and Matches(tale, needle) then
+        local wanted
+        if guildPage then
+            wanted = ns.Feed.Visible(tale, "guild")
+        else
+            wanted = ns.Feed.Visible(tale, filterKind) and not ns.Feed.IsGuildNews(tale)
+        end
+        if wanted and Matches(tale, needle) then
             local day = DayKey(tale.t)
             if day ~= lastDay then
                 lastDay = day
@@ -285,7 +317,8 @@ local function FillSlot(slot, item)
         slot.taleRow.tale = nil
         slot.taleRow:Hide()
         slot.day:SetText(item.header)
-        slot.dayCount:SetText(item.count == 1 and "1 tale" or (item.count .. " tales"))
+        local noun = page == "guild" and "event" or "tale"
+        slot.dayCount:SetText(item.count == 1 and ("1 " .. noun) or (item.count .. " " .. noun .. "s"))
     else
         slot.stripe:SetShown(item.stripe)
         FillRow(slot.taleRow, item.tale, item.clock)
@@ -303,7 +336,7 @@ local function FillStats()
     local feed = ns.db.feed
     for i = 1, #feed do
         local tale = feed[i]
-        if ns.Feed.Visible(tale, nil) then
+        if ns.Feed.Visible(tale, nil) and not ns.Feed.IsGuildNews(tale) then
             if DayKey(tale.t) == today then talesToday = talesToday + 1 end
             if type(tale.cheers) == "table" and ns.Stats.Week(tale.t) == week then
                 cheers = cheers + #tale.cheers
@@ -326,14 +359,115 @@ local function FillStats()
 end
 
 ---------------------------------------------------------------------------
+-- While you were away
+---------------------------------------------------------------------------
+
+local function AwayLineEnter(self)
+    local part = self.part
+    if not part then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(part.title .. " while you were away", 1, 0.82, 0)
+    for i = 1, math.min(#part.items, AWAY_TIP) do
+        GameTooltip:AddLine(part.items[i], 1, 1, 1)
+    end
+    if #part.items > AWAY_TIP then
+        GameTooltip:AddLine("and " .. (#part.items - AWAY_TIP) .. " more", 0.6, 0.6, 0.6)
+    end
+    GameTooltip:Show()
+end
+
+-- Shows or hides the panel, and moves the list's top edge to match.
+local function FillAway()
+    local panel = view.away
+    local summary = ns.Lookout.Away()
+    if not summary then
+        panel:Hide()
+        view.card:SetPoint("TOPLEFT", view.strip, "BOTTOMLEFT", 0, -40)
+        return
+    end
+
+    local since = ""
+    if type(summary.since) == "number" then
+        local old = time() - summary.since > 6 * 86400
+        since = "  |cff808080since " .. date(old and "%d %B" or "%A %H:%M", summary.since) .. "|r"
+    end
+    panel.title:SetText("While you were away" .. since)
+
+    local shown = math.min(#summary.parts, AWAY_LINES)
+    for i = 1, AWAY_LINES do
+        local line = panel.lines[i]
+        local part = i <= shown and summary.parts[i] or nil
+        line.part = part
+        line:SetShown(part ~= nil)
+        if part then
+            local names = {}
+            for n = 1, math.min(#part.items, AWAY_INLINE) do names[n] = part.items[n] end
+            local text = table.concat(names, ", ")
+            if #part.items > AWAY_INLINE then text = text .. " and " .. (#part.items - AWAY_INLINE) .. " more" end
+            line.text:SetText("|cffffd100" .. part.title .. "|r  " .. text)
+        end
+    end
+    panel:SetHeight(AWAY_HEAD_H + shown * AWAY_LINE_H + 8)
+    panel:Show()
+    view.card:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 0, -8)
+end
+
+local function BuildAway(strip)
+    local panel = Skin.Card(view)
+    panel:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, -40)
+    panel:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", 0, -40)
+    panel:SetHeight(AWAY_HEAD_H + 8)
+    panel:Hide()
+
+    local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -10)
+    panel.title = title
+
+    local close = Skin.NewChip(panel, "Close", function()
+        Skin.Sound()
+        ns.Lookout.DismissAway()
+    end)
+    close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -6)
+    Skin.Tip(close, "Close", "/ft away brings it back, for a day.", "ANCHOR_BOTTOMLEFT")
+
+    panel.lines = {}
+    for i = 1, AWAY_LINES do
+        local line = CreateFrame("Frame", nil, panel)
+        line:SetHeight(AWAY_LINE_H)
+        line:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -(AWAY_HEAD_H + (i - 1) * AWAY_LINE_H))
+        line:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -12, -(AWAY_HEAD_H + (i - 1) * AWAY_LINE_H))
+        line:EnableMouse(true)
+        local text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        text:SetPoint("LEFT", line, "LEFT", 0, 0)
+        text:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+        text:SetJustifyH("LEFT")
+        text:SetWordWrap(false)
+        line.text = text
+        line:SetScript("OnEnter", AwayLineEnter)
+        line:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        line:Hide()
+        panel.lines[i] = line
+    end
+    return panel
+end
+
+---------------------------------------------------------------------------
 -- Refresh
 ---------------------------------------------------------------------------
 
 function FeedUI.Refresh()
     if not view or not view:IsVisible() then return end
 
+    FillAway()
+    local guildPage = page == "guild"
     local tales = Gather()
-    if tales == 0 and (search ~= "" or filterKind) then
+    if guildPage then
+        if tales == 0 and search ~= "" then
+            list:SetEmptyText("Nothing matches.")
+        else
+            list:SetEmptyText("No guild news yet.\n\nWhen someone joins or leaves the guild, is promoted, or comes back after a month or more away, it shows up here. Fish Tales reads this from the guild roster, so it covers every member, with or without the addon.")
+        end
+    elseif tales == 0 and (search ~= "" or filterKind) then
         list:SetEmptyText("No tales match.")
     else
         list:SetEmptyText("No tales yet. Cast a line!\n\nWhen you or a guildmate running Fish Tales lands rare loot, levels up, hits a profession milestone or earns a Legacy point, the story shows up here.")
@@ -341,9 +475,14 @@ function FeedUI.Refresh()
     list:SetItems(items)
     FillStats()
 
+    -- The kind and loot filters are for tales; guild news has neither.
+    view.kinds:SetShown(not guildPage)
+    view.loot:SetShown(not guildPage)
+    view.lootLabel:SetShown(not guildPage)
     view.kinds:Select(filterKind)
     view.loot:Select((ns.settings.minLoot or 3) >= 4 and 4 or 3)
-    view.count:SetText(tales == 1 and "1 tale" or (tales .. " tales"))
+    local noun = guildPage and "event" or "tale"
+    view.count:SetText(tales == 1 and ("1 " .. noun) or (tales .. " " .. noun .. "s"))
 end
 
 ---------------------------------------------------------------------------
@@ -356,10 +495,14 @@ function FeedUI.Build(parent)
     view:SetAllPoints(parent)
     view:Hide()
 
-    local tabs = Skin.PageTabs(view)
+    local tabs = Skin.PageTabs(view, function(key)
+        page = key
+        list.offset = 0
+        FeedUI.Refresh()
+    end)
     tabs:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
     tabs:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
-    tabs:SetTabs({ { key = "feed", label = "Feed" } })
+    tabs:SetTabs(PAGES, page)
 
     -- At the right end of the tab strip, clear of the stone's corner ornaments.
     local count = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -369,6 +512,7 @@ function FeedUI.Build(parent)
     local strip = Skin.StatStrip(view, { "tales today", "crew online", "nice catches this week", "top angler this week" })
     strip:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -8)
     strip:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -8)
+    view.strip = strip
     view.stats = strip.stats
     view.stats[4]:EnableMouse(true)
     view.stats[4]:SetScript("OnEnter", function(self)
@@ -412,10 +556,15 @@ function FeedUI.Build(parent)
     local lootLabel = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     lootLabel:SetPoint("RIGHT", loot, "LEFT", -8, 0)
     lootLabel:SetText("Loot shown")
+    view.lootLabel = lootLabel
 
+    -- The away panel takes the list's place under the filters when it shows, and the
+    -- list starts below it (FillAway).
+    view.away = BuildAway(strip)
     local card = Skin.Card(view)
     card:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, -40)
     card:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
+    view.card = card
 
     list = Skin.List(card, ROW_H, NewSlot, FillSlot, ItemHeight)
     list:SetPoint("TOPLEFT", card, "TOPLEFT", 5, -5)
@@ -443,3 +592,4 @@ end
 ns.Feed.OnChange(function() FeedUI.Refresh() end)
 ns.Stats.OnChange(function() FeedUI.Refresh() end)
 ns.Crew.OnChange(function() FeedUI.Refresh() end)
+ns.Lookout.OnChange(function() FeedUI.Refresh() end)

@@ -25,6 +25,15 @@ local FUNCTIONS = {
     -- The icon browser (/ft icons).
     "GetMacroIcons", "GetMacroItemIcons", "GetLooseMacroIcons", "GetLooseMacroItemIcons",
     "GetFileIDFromPath", "C_Spell.GetSpellInfo", "C_Item.GetItemInfoInstant",
+    -- 0.6, the roster of everyone: roster details, the crest, menus, whispers and invites.
+    "GuildRoster", "GetGuildRosterLastOnline", "GetGuildRosterShowOffline", "SetGuildRosterShowOffline",
+    "GetGuildTabardFiles", "GetGuildLogoInfo", "C_GuildInfo.GetGuildTabardInfo",
+    "SetLargeGuildTabardTextures", "SetSmallGuildTabardTextures", "SetDoubleGuildTabardTextures",
+    "Menu.ModifyMenu", "C_PartyInfo.InviteUnit", "InviteUnit", "ChatFrameUtil.SendTell", "ChatFrame_SendTell",
+    "TooltipDataProcessor.AddTooltipPostCall", "C_TooltipInfo.GetHyperlink",
+    "GetAverageItemLevel", "GetSpecialization", "GetSpecializationInfo",
+    "C_SpecializationInfo.GetSpecialization", "C_SpecializationInfo.GetSpecializationInfo",
+    "C_ClassTalents.GetActiveConfigID", "C_Traits.GetConfigInfo", "C_TradeSkillUI.IsTradeSkillReady",
 }
 
 local EVENTS = {
@@ -35,7 +44,17 @@ local EVENTS = {
     "GUILD_MOTD", "GUILD_RANKS_UPDATE", "QUEST_TURNED_IN", "SCREENSHOT_SUCCEEDED", "SCREENSHOT_FAILED",
 }
 
+-- What GetGuildRosterInfo returns on the retail client, in order. The probe prints what
+-- Forever really gives in each place.
+local ROSTER_FIELDS = {
+    "name", "rankName", "rankIndex", "level", "classDisplayName", "zone", "publicNote", "officerNote",
+    "isOnline", "status", "class", "achievementPoints", "achievementRank", "isMobile", "canSoR",
+    "repStanding", "guid",
+}
+
 local STRINGS = { "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_CREATED_SELF", "ERR_SKILL_UP_SI", "ERR_FRIEND_OFFLINE_S" }
+
+local KEEP_REPORTS = 4 -- how many past reports stay in the saved data
 
 local window
 
@@ -50,6 +69,15 @@ local function Save(key, text)
     if type(FishTalesDB) ~= "table" then return end
     FishTalesDB.probeReports = FishTalesDB.probeReports or {}
     FishTalesDB.probeReports[key] = { at = time and time() or 0, text = text }
+    -- Earlier runs are kept too, so a second probe (say, inside a dungeon) doesn't
+    -- replace the first before anyone has read it.
+    local history = FishTalesDB.probeReports.history
+    if type(history) ~= "table" then
+        history = {}
+        FishTalesDB.probeReports.history = history
+    end
+    history[#history + 1] = { at = time and time() or 0, text = text }
+    while #history > KEEP_REPORTS do table.remove(history, 1) end
 end
 
 local function ShowReport(text)
@@ -106,6 +134,17 @@ function Probe.Run()
     end
     add("project " .. Safe(WOW_PROJECT_ID) .. "  locale " .. Safe(GetLocale and GetLocale()))
     add("guild " .. Safe(ns.GuildName()) .. "  in guild " .. Safe(ns.InGuild()))
+    -- Where the probe ran: some answers differ in instances and fights.
+    do
+        local zone = GetRealZoneText and select(2, pcall(GetRealZoneText))
+        local inside, kind
+        if IsInInstance then
+            local okInside, a, b = pcall(IsInInstance)
+            if okInside then inside, kind = a, b end
+        end
+        local fighting = InCombatLockdown and select(2, pcall(InCombatLockdown))
+        add("where " .. Safe(zone) .. "  instance " .. Safe(inside) .. " (" .. Safe(kind) .. ")  in a fight " .. Safe(fighting))
+    end
 
     add("")
     add("FUNCTIONS")
@@ -223,20 +262,42 @@ function Probe.Run()
 
     add("")
     add("GUILD (for moderation)")
+    -- A value as text; a table shows its fields, two levels deep at most.
+    local function Show(value, depth)
+        if ns.IsSecret(value) then return "<secret>" end
+        if type(value) ~= "table" then return tostring(value) end
+        if depth >= 2 then return "{...}" end
+        local parts = {}
+        for key, inner in pairs(value) do
+            if type(inner) ~= "function" then
+                if #parts >= 12 then
+                    parts[#parts + 1] = "..."
+                    break
+                end
+                parts[#parts + 1] = Show(key, 2) .. "=" .. Show(inner, depth + 1)
+            end
+        end
+        return "{" .. table.concat(parts, ", ") .. "}"
+    end
+    -- Counts the results too, so a nil in the middle doesn't cut the list short.
+    local function Results(...)
+        return select("#", ...), { ... }
+    end
     local function Call(label, path, ...)
         local fn = ns.Resolve(path)
         if type(fn) ~= "function" then
             add("  " .. label .. ": missing")
             return
         end
-        local results = { pcall(fn, ...) }
+        local count, results = Results(pcall(fn, ...))
         if not results[1] then
             add("  " .. label .. ": error " .. Safe(results[2]))
             return
         end
         local parts = {}
-        for i = 2, #results do parts[#parts + 1] = Safe(results[i]) end
+        for i = 2, count do parts[#parts + 1] = Show(results[i], 0) end
         add("  " .. label .. ": " .. (#parts > 0 and table.concat(parts, ", ") or "(nothing)"))
+        return results[2]
     end
     if GetGuildInfo then
         local okInfo, gName, rankName, rankIndex = pcall(GetGuildInfo, "player")
@@ -294,6 +355,126 @@ function Probe.Run()
             add("  info text: " .. #infoText .. " characters, first line: " .. firstLine:gsub("|", "!"):sub(1, 80))
         else
             add("  info text: " .. Safe(okText and infoText or "error"))
+        end
+    end
+
+    -- 0.6 builds a roster of everyone on these. Run this once out in the world and,
+    -- if you can, once inside a dungeon: the second shows whether the roster hides values there.
+    add("")
+    add("ROSTER (for 0.6)")
+    Call("GetNumGuildMembers", "GetNumGuildMembers")
+    Call("GetGuildRosterShowOffline", "GetGuildRosterShowOffline")
+    if GetNumGuildMembers and GetGuildRosterInfo then
+        local okNum, total = pcall(GetNumGuildMembers)
+        if okNum and not ns.IsSecret(total) and type(total) == "number" then
+            local named, hiding, onlineRows = 0, 0, 0
+            local samples, wantOnline, wantOffline = {}, 2, 2
+            for i = 1, total do
+                local row = { pcall(GetGuildRosterInfo, i) }
+                local hides = false
+                for j = 2, 18 do
+                    if row[j] ~= nil and ns.IsSecret(row[j]) then hides = true end
+                end
+                if hides then hiding = hiding + 1 end
+                local name, online = row[2], row[10]
+                if not ns.IsSecret(name) and type(name) == "string" and name ~= "" then
+                    named = named + 1
+                    if not ns.IsSecret(online) and (online == true or online == 1) then
+                        onlineRows = onlineRows + 1
+                        if wantOnline > 0 then
+                            wantOnline = wantOnline - 1
+                            samples[#samples + 1] = { index = i, row = row }
+                        end
+                    elseif wantOffline > 0 then
+                        wantOffline = wantOffline - 1
+                        samples[#samples + 1] = { index = i, row = row }
+                    end
+                end
+            end
+            add("  rows with a name: " .. named .. " of " .. total .. "  online: " .. onlineRows .. "  rows hiding a value: " .. hiding)
+            for _, sample in ipairs(samples) do
+                add("  row " .. sample.index .. ":")
+                for j = 2, 18 do
+                    local value = sample.row[j]
+                    local shown
+                    if ns.IsSecret(value) then
+                        shown = "<secret>"
+                    elseif (j == 8 or j == 9) and type(value) == "string" then
+                        shown = "string, " .. #value .. " characters" -- notes can be personal: length only
+                    else
+                        shown = type(value) .. " " .. tostring(value):gsub("|", "!")
+                    end
+                    add("    " .. (j - 1) .. " " .. (ROSTER_FIELDS[j - 1] or "?") .. ": " .. shown)
+                end
+                Call("  last online (years, months, days, hours)", "GetGuildRosterLastOnline", sample.index)
+            end
+        end
+    end
+    if ns.Members then
+        local d = ns.Members.Debug()
+        add("  Fish Tales reads: " .. d.full .. " full, " .. d.partial .. " partial, " .. d.secret .. " hiding values, "
+            .. d.empty .. " empty; last one " .. Safe(d.last) .. " (" .. Safe(d.named) .. " of " .. Safe(d.total) .. " rows)")
+        add("  roster events " .. d.events .. ", requests " .. d.requests .. ", first full read "
+            .. (d.firstFullAfter and (d.firstFullAfter .. " seconds after login") or "not yet"))
+        add("  members known: " .. d.rows .. " live, " .. d.snapshot .. " saved; ready " .. tostring(d.ready))
+        add("  info text lines: officers " .. Safe(d.officers) .. ", blocked " .. d.blocks .. ", links "
+            .. (d.links ~= "" and d.links or "none"))
+    end
+
+    add("")
+    add("CREST AND MESSAGE OF THE DAY")
+    Call("GetGuildTabardFiles", "GetGuildTabardFiles")
+    Call("GetGuildLogoInfo", "GetGuildLogoInfo")
+    Call("C_GuildInfo.GetGuildTabardInfo(player)", "C_GuildInfo.GetGuildTabardInfo", "player")
+    if GetGuildRosterMOTD then
+        local okMotd, motd = pcall(GetGuildRosterMOTD)
+        if okMotd and not ns.IsSecret(motd) and type(motd) == "string" then
+            add("  message of the day: " .. #motd .. " characters" .. (motd:find("https?://") and ", holds a web address" or ""))
+        else
+            add("  message of the day: " .. Safe(okMotd and motd or "error"))
+        end
+    end
+
+    add("")
+    add("SPEC AND ITEM LEVEL")
+    Call("GetAverageItemLevel", "GetAverageItemLevel")
+    local spec = Call("GetSpecialization", "GetSpecialization")
+    if not ns.IsSecret(spec) and type(spec) == "number" then
+        Call("GetSpecializationInfo(" .. spec .. ")", "GetSpecializationInfo", spec)
+    end
+    local spec2 = Call("C_SpecializationInfo.GetSpecialization", "C_SpecializationInfo.GetSpecialization")
+    if not ns.IsSecret(spec2) and type(spec2) == "number" then
+        Call("C_SpecializationInfo.GetSpecializationInfo(" .. spec2 .. ")", "C_SpecializationInfo.GetSpecializationInfo", spec2)
+    end
+    Call("C_ClassTalents.GetActiveConfigID", "C_ClassTalents.GetActiveConfigID")
+
+    -- For the crafting directory (0.8): can recipes be read with the profession window shut?
+    add("")
+    add("RECIPES (run once with the profession window closed, once with it open)")
+    Call("C_TradeSkillUI.IsTradeSkillReady", "C_TradeSkillUI.IsTradeSkillReady")
+    local allRecipes = ns.Resolve("C_TradeSkillUI.GetAllRecipeIDs")
+    if type(allRecipes) == "function" then
+        local okRecipes, ids = pcall(allRecipes)
+        if okRecipes and not ns.IsSecret(ids) and type(ids) == "table" then
+            add("  GetAllRecipeIDs: " .. #ids .. " recipes")
+            -- Which profession the list belongs to, and how many of them this character knows.
+            Call("C_TradeSkillUI.GetBaseProfessionInfo", "C_TradeSkillUI.GetBaseProfessionInfo")
+            local recipeInfo = ns.Resolve("C_TradeSkillUI.GetRecipeInfo")
+            if type(recipeInfo) == "function" then
+                local answered, learned = 0, 0
+                for i = 1, #ids do
+                    local okInfo, recipe = pcall(recipeInfo, ids[i])
+                    if okInfo and not ns.IsSecret(recipe) and type(recipe) == "table" then
+                        answered = answered + 1
+                        if not ns.IsSecret(recipe.learned) and recipe.learned == true then learned = learned + 1 end
+                    end
+                end
+                add("  GetRecipeInfo: " .. answered .. " answered, " .. learned .. " learned")
+            else
+                add("  GetRecipeInfo: missing")
+            end
+        else
+            add("  GetAllRecipeIDs: " .. Safe(okRecipes and ids or "error"))
         end
     end
 

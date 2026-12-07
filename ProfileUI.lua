@@ -1,20 +1,29 @@
--- The Crew page: a searchable list of members on the left; the picked member's 3D
--- model and gear in the middle; who they are and their professions on the right.
+-- The profile window: one member's 3D model and gear on the left; who they are, their
+-- professions and what they've been up to on the right. Anything can open it with
+-- ProfileUI.Show(name): a roster row, the right-click menu, a slash command.
+--
+-- Roster facts (level, rank, zone, last seen) are there for every guild member. Gear,
+-- looks and professions come from the member's crew card, so only for members who run
+-- Fish Tales; anyone else is drawn when they are near enough to see.
 local ADDON, ns = ...
 
-local CrewUI = {}
-ns.CrewUI = CrewUI
+local ProfileUI = {}
+ns.ProfileUI = ProfileUI
 
 local Skin = ns.Skin
 
-local LIST_W = 200  -- the member list
-local SIDE_W = 230  -- the cards on the right
-local NAME_H = 24
+local WIDTH, HEIGHT = 670, 590
+local CONTENT_TOP = -60
+local ICON = "Interface\\Icons\\Trade_Fishing"
+local SIDE_W = 240  -- the cards on the right
+local SIDE_H = 500  -- the height those cards share
+local ID_H = 168    -- the "who they are" card
 local SLOT = 44
 local SLOT_GAP = 6
 local PAD = 14      -- inside the gear card
 local PROF_H = 34
 local MAX_PROFS = 8
+local LATELY_LINES = 4
 
 -- Paper-doll order: left column, right column, weapons along the bottom.
 local LEFT_SLOTS = { 1, 2, 3, 15, 5, 4, 19, 9 }
@@ -35,18 +44,17 @@ local SLOT_ART = {
 }
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local DRESS_ORDER = { 4, 5, 19, 7, 8, 9, 10, 6, 3, 15, 1, 16, 17, 18 }
+-- A member without a crew card still has slots to show, all of them empty.
+local NO_CARD = { gear = {}, profs = {} }
 
-local view
-local roster           -- the member list
-local shownCards = {}  -- the cards in it, after the search
-local online = {}      -- [name] = true for members online with Fish Tales right now
+local frame
+local current   -- name of the member the window shows
 local slots = {}
 local profRows = {}
-local search = ""
-local selected -- name of the picked member
-local scene    -- the ModelScene the model stands in (Blizzard's dressing room scene)
-local model    -- the actor in it currently showing someone
-local dressed  -- what the model currently shows, to avoid needless rebuilds
+local latelyLines = {}
+local scene     -- the ModelScene the model stands in (Blizzard's dressing room scene)
+local model     -- the actor in it currently showing someone
+local dressed   -- what the model currently shows, to avoid needless rebuilds
 local shownReal -- true while the model is the member's real one, drawn from a nearby unit
 local ticker
 
@@ -134,22 +142,23 @@ end
 
 local function ShowModel(shown, note, hint)
     scene:SetShown(shown)
-    view.modelNote:SetShown(note ~= nil)
-    view.modelNote:SetText(note or "")
-    view.modelHint:SetShown(shown and hint ~= nil)
-    view.modelHint:SetText(hint or "")
+    frame.modelNote:SetShown(note ~= nil)
+    frame.modelNote:SetText(note or "")
+    frame.modelHint:SetShown(shown and hint ~= nil)
+    frame.modelHint:SetText(hint or "")
 end
 
 -- You, and members close enough to see, are drawn exactly as they are, and stay that
--- way after they move off until their card changes. Anyone else gets your own body
--- switched to their race, wearing their shared looks. The game can't change the
--- body's sex, face or hair, so those stay yours or the default.
-local function Dress(card, name)
+-- way after they move off until their card changes. Anyone else with a card gets your
+-- own body switched to their race, wearing their shared looks. The game can't change
+-- the body's sex, face or hair, so those stay yours or the default. A member with no
+-- card can only be drawn while they are near.
+local function Dress(card, name, hasCard)
     if not scene then return end
     local isMe = name == ns.player.name
     local unit = isMe and "player" or FindUnit(name)
 
-    local parts = { name, card.race, card.sex }
+    local parts = { name, card.race or "", card.sex or "" }
     for _, slot in ipairs(DRESS_ORDER) do
         parts[#parts + 1] = (card.looks and card.looks[slot]) or card.gear[slot] or ""
     end
@@ -172,15 +181,23 @@ local function Dress(card, name)
     local raceKnown = type(card.race) == "number" and card.race > 0
     if not raceKnown or not DrawUnit("player", RaceFile(card.race), mySex, card.race ~= myRace and card.race or nil) then
         dressed, shownReal = nil, false
-        ShowModel(false, name .. "'s model shows when they are nearby.\n\nTarget them or group up, then pick them again.")
+        if hasCard then
+            ShowModel(false, name .. "'s model shows when they are nearby.\n\nTarget them or group up, then open their profile again.")
+        else
+            ShowModel(false, "No Fish Tales card yet.\n\nGear and professions show for members who run the addon. "
+                .. name .. "'s model shows while they are nearby.")
+        end
         return
     end
     dressed, shownReal = signature, false
     Call(model, "Undress")
     for _, slot in ipairs(DRESS_ORDER) do
-        if card.looks then
-            if card.looks[slot] then Wear(slot, card.looks[slot]) end
-        elseif card.gear[slot] then
+        local look = card.looks and card.looks[slot]
+        if look then
+            Wear(slot, look)
+        elseif card.gear[slot] and (not card.looks or card.source == "api") then
+            -- A crew card's looks are complete; Blizzard's site can leave a slot out,
+            -- which then shows the item itself.
             Call(model, "TryOn", card.gear[slot])
         end
     end
@@ -192,12 +209,25 @@ local function Dress(card, name)
     ShowModel(true, nil, hint)
 end
 
--- While the Crew tab is open, check now and then whether the picked member has come
--- near enough to draw for real.
+---------------------------------------------------------------------------
+-- Who is shown
+---------------------------------------------------------------------------
+
+-- The member's record and crew card. Someone who has left the guild (or one of your
+-- own characters elsewhere) can still have a card and no record.
+local function Lookup(name)
+    local member = ns.Members.Get(name)
+    local card = member and member.card
+    if not member and not (ns.Mod and ns.Mod.IsBlocked(name)) then card = ns.Crew.Get(name) end
+    return member, card
+end
+
+-- While the window is open, check now and then whether the member has come near
+-- enough to draw for real.
 local function Watch()
-    if not view or not view:IsShown() or not selected or not view.detail:IsShown() then return end
-    local card = ns.Crew.Get(selected)
-    if card then Dress(card, selected) end
+    if not frame or not frame:IsShown() or not current then return end
+    local member, card = Lookup(current)
+    Dress(card or NO_CARD, member and member.name or current, card ~= nil)
 end
 
 ---------------------------------------------------------------------------
@@ -218,7 +248,8 @@ local function RaceName(raceID)
     return RACE_NAMES[raceID] or nil
 end
 
-local function ClassName(class)
+-- "Hunter" for "HUNTER", in the game's own language where it says.
+function ProfileUI.ClassName(class)
     local male = class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]
     if male then return male end
     if not class then return nil end
@@ -287,7 +318,7 @@ local function FillGear(card)
 end
 
 local function NewProfRow(index)
-    local card = view.profCard
+    local card = frame.profCard
     local row = CreateFrame("Frame", nil, card)
     row:SetHeight(PROF_H)
     row:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -(34 + (index - 1) * PROF_H))
@@ -313,7 +344,8 @@ local function NewProfRow(index)
     return row
 end
 
-local function FillProfs(card)
+-- Returns the card's height.
+local function FillProfs(card, hasCard)
     local profs = card.profs or {}
     local shown = math.min(#profs, MAX_PROFS)
     for i = 1, shown do
@@ -330,69 +362,142 @@ local function FillProfs(card)
         row:Show()
     end
     for i = shown + 1, #profRows do profRows[i]:Hide() end
-    view.noProfs:SetShown(shown == 0)
-    view.profCard:SetHeight(shown > 0 and (34 + shown * PROF_H + 6) or 62)
-end
-
-local function FillDetail(card, name)
-    view.who:SetText("|c" .. ns.ClassHex(card.class) .. name .. "|r")
-    local bits = {}
-    if (card.level or 0) > 0 then bits[#bits + 1] = "Level " .. card.level end
-    bits[#bits + 1] = RaceName(card.race)
-    bits[#bits + 1] = ClassName(card.class)
-    view.what:SetText(table.concat(bits, " "))
-
-    if name == ns.player.name then
-        view.seen:SetText("This is you")
-    elseif online[name] then
-        view.seen:SetText("|cff40e659Online now|r")
-    elseif card.seen then
-        view.seen:SetText("Card updated " .. ns.Feed.Ago(card.seen))
+    frame.noProfs:SetShown(shown == 0)
+    if card.source == "api" then
+        frame.noProfs:SetText("None")
     else
-        view.seen:SetText("")
+        frame.noProfs:SetText(hasCard and "None shared yet" or "Shown for members with Fish Tales")
     end
-
-    FillGear(card)
-    FillProfs(card)
-    Dress(card, name)
+    local height = shown > 0 and (34 + shown * PROF_H + 6) or 62
+    frame.profCard:SetHeight(height)
+    return height
 end
 
-local function Matches(card, needle)
-    if not needle then return true end
-    if card.name:lower():find(needle, 1, true) then return true end
-    local class = ClassName(card.class)
-    if class and class:lower():find(needle, 1, true) then return true end
-    for _, prof in ipairs(card.profs or {}) do
-        if type(prof.name) == "string" and prof.name:lower():find(needle, 1, true) then return true end
+-- "Online", "Away", "Busy" or how long ago they were last on.
+function ProfileUI.SeenText(member)
+    if member.online then
+        if member.status == 1 then return "|cffffd100Away|r" end
+        if member.status == 2 then return "|cffe64040Busy|r" end
+        return "|cff40e659Online|r"
     end
-    return false
+    if member.last then return "Last on " .. ns.Feed.Ago(member.last) end
+    return "Offline"
 end
 
-function CrewUI.Refresh()
-    if not view or not view:IsVisible() then return end
-    local all = ns.Crew.List()
-
-    wipe(online)
-    online[ns.player.name] = true
-    for _, peer in ipairs(ns.Comms.Peers()) do online[peer.name] = true end
-
-    local found = false
-    for _, card in ipairs(all) do found = found or card.name == selected end
-    if not found then selected = all[1] and all[1].name or nil end
-
-    wipe(shownCards)
-    local needle = search ~= "" and search:lower() or nil
-    for _, card in ipairs(all) do
-        if Matches(card, needle) then shownCards[#shownCards + 1] = card end
+-- "Alt of Name" for an alt, "Alts: A, B" for a main, nil for anyone else.
+function ProfileUI.FamilyText(member)
+    if not member then return nil end
+    if member.main then return "Alt of " .. member.main end
+    if member.alts and #member.alts > 0 then
+        local names = {}
+        for i = 1, math.min(#member.alts, 4) do names[i] = member.alts[i] end
+        local text = (#member.alts == 1 and "Alt: " or "Alts: ") .. table.concat(names, ", ")
+        if #member.alts > 4 then text = text .. " and " .. (#member.alts - 4) .. " more" end
+        return text
     end
-    roster:SetEmptyText(#all > 0 and "Nobody matches." or "")
-    roster:SetItems(shownCards)
-    view.count:SetText(#all == 1 and "1 card" or (#all .. " cards"))
+    return nil
+end
 
-    local card = selected and ns.Crew.Get(selected)
-    view.detail:SetShown(card ~= nil)
-    view.empty:SetShown(card == nil)
-    if card then FillDetail(card, selected) end
+-- The card of roster facts: level, race and class; rank; where they are or when they
+-- were last on; their note; and what Fish Tales knows about their addon.
+local function FillId(member, card, name)
+    local class = (member and member.class) or (card and card.class)
+    local level = (member and member.level) or (card and card.level) or 0
+    local bits = {}
+    if level > 0 then bits[#bits + 1] = "Level " .. level end
+    bits[#bits + 1] = card and RaceName(card.race) or nil
+    bits[#bits + 1] = ProfileUI.ClassName(class)
+    frame.what:SetText(table.concat(bits, " "))
+
+    local lines = {}
+    if member then
+        if member.spec then lines[#lines + 1] = "|cffffffff" .. member.spec .. "|r" end
+        if member.rankName then lines[#lines + 1] = "|cffffd100" .. member.rankName .. "|r" end
+        local family = ProfileUI.FamilyText(member)
+        if family then lines[#lines + 1] = "|cff4fc3f7" .. family .. "|r" end
+        local where = ProfileUI.SeenText(member)
+        if member.zone then where = where .. (member.online and " in " or ", in ") .. member.zone end
+        lines[#lines + 1] = where
+        if member.note then lines[#lines + 1] = "|cffb0b0b0\"" .. member.note:gsub("|", "||") .. "\"|r" end
+    else
+        lines[#lines + 1] = "|cffb0b0b0Not on the guild roster|r"
+    end
+    if name == ns.player.name then
+        lines[#lines + 1] = "|cff808080This is you|r"
+    elseif member and member.addonOnline then
+        lines[#lines + 1] = "|cff4fc3f7Fish Tales " .. (member.version or "") .. "|r"
+    elseif member and member.hasAddon then
+        lines[#lines + 1] = "|cff808080Fish Tales " .. (member.version or "") .. (card and card.source ~= "api" and card.seen and (", card from " .. ns.Feed.Ago(card.seen)) or "") .. "|r"
+    elseif card and card.source ~= "api" and card.seen then
+        lines[#lines + 1] = "|cff808080Card from " .. ns.Feed.Ago(card.seen) .. "|r"
+    else
+        lines[#lines + 1] = "|cff808080No Fish Tales|r"
+    end
+    -- Gear and professions that came from Blizzard's site say so, and how old they are.
+    if card and card.source == "api" then
+        lines[#lines + 1] = "|cff808080Gear from Blizzard's site, as of " .. ns.Feed.Ago(card.seen) .. "|r"
+        if card.from then lines[#lines + 1] = "|cff808080Shared by " .. card.from:gsub("|", "") .. "|r" end
+    end
+    frame.facts:SetText(table.concat(lines, "\n"))
+
+    local isMe = name == ns.player.name
+    local online = member and member.online
+    frame.whisper:SetShown(not isMe and member ~= nil)
+    frame.invite:SetShown(not isMe and member ~= nil)
+    if frame.whisper.SetEnabled then frame.whisper:SetEnabled(online and true or false) end
+    if frame.invite.SetEnabled then frame.invite:SetEnabled(online and true or false) end
+end
+
+-- What they've been up to: their best places on the trophy boards, then their latest
+-- tales, in whatever room the professions leave.
+local function FillLately(name, room)
+    local lines = {}
+    local places = {}
+    for _, board in ipairs(ns.Stats.BOARDS) do
+        local rows = ns.Stats.Board(board, false)
+        for place = 1, math.min(#rows, 3) do
+            if rows[place].name == name then
+                places[#places + 1] = { place = place, title = board.title }
+                break
+            end
+        end
+    end
+    table.sort(places, function(a, b) return a.place < b.place end)
+    for i = 1, math.min(#places, 2) do
+        lines[#lines + 1] = "|cffffd100#" .. places[i].place .. "|r " .. places[i].title
+    end
+    local feed = ns.db.feed
+    for i = 1, #feed do
+        if #lines >= LATELY_LINES then break end
+        local tale = feed[i]
+        if tale.who == name and not tale.sample and ns.Feed.Visible(tale, nil) then
+            lines[#lines + 1] = ns.Feed.Describe(tale) .. "  |cff808080" .. ns.Feed.Ago(tale.t) .. "|r"
+        end
+    end
+
+    local fits = math.floor((room - 40) / 17)
+    local shown = math.max(0, math.min(#lines, fits))
+    frame.latelyCard:SetShown(room >= 60)
+    for i = 1, LATELY_LINES do
+        latelyLines[i]:SetShown(i <= shown)
+        if i <= shown then latelyLines[i]:SetText(lines[i]) end
+    end
+    frame.noLately:SetShown(shown == 0)
+end
+
+function ProfileUI.Refresh()
+    if not frame or not frame:IsVisible() or not current then return end
+    local member, card = Lookup(current)
+    local name = member and member.name or current
+    local class = (member and member.class) or (card and card.class)
+    frame.heading:SetText("|c" .. ns.ClassHex(class) .. name .. "|r")
+    frame.guild:SetText(member and (ns.GuildName() or "") or "")
+
+    FillId(member, card, name)
+    FillGear(card or NO_CARD)
+    local profHeight = FillProfs(card or NO_CARD, card ~= nil)
+    FillLately(name, SIDE_H - ID_H - 10 - profHeight - 10)
+    Dress(card or NO_CARD, name, card ~= nil)
 end
 
 ---------------------------------------------------------------------------
@@ -444,93 +549,39 @@ local function NewSlot(parent, slot)
     return button
 end
 
--- A member in the list: a dot (green while they're online with Fish Tales), their
--- name in their class colour, and their level.
-local function NewName(parent)
-    local row = CreateFrame("Button", nil, parent)
-    Skin.RowHighlight(row)
-    local pick = row:CreateTexture(nil, "BACKGROUND")
-    pick:SetAllPoints()
-    pick:SetColorTexture(1, 0.82, 0, 0.16)
-    row.pick = pick
-    local dot = row:CreateTexture(nil, "ARTWORK")
-    dot:SetSize(6, 6)
-    dot:SetPoint("LEFT", row, "LEFT", 7, 0)
-    row.dot = dot
-    local level = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    level:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    row.level = level
-    local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    text:SetPoint("LEFT", row, "LEFT", 20, 0)
-    text:SetPoint("RIGHT", level, "LEFT", -4, 0)
-    text:SetJustifyH("LEFT")
-    text:SetWordWrap(false)
-    row.text = text
-    row:SetScript("OnClick", function(self)
-        if not self.card or self.card.name == selected then return end
-        Skin.Sound()
-        selected = self.card.name
-        CrewUI.Refresh()
-    end)
-    return row
-end
-
-local function FillName(row, card)
-    row.card = card
-    row.text:SetText("|c" .. ns.ClassHex(card.class) .. card.name .. "|r")
-    row.level:SetText((card.level or 0) > 0 and card.level or "")
-    row.pick:SetShown(card.name == selected)
-    if online[card.name] then
-        row.dot:SetColorTexture(0.25, 0.90, 0.35, 1)
-    else
-        row.dot:SetColorTexture(0.32, 0.32, 0.32, 1)
+local function SavePosition()
+    local point, _, relativePoint, x, y = frame:GetPoint(1)
+    if point then
+        ns.db.profileWindow = { point = point, relativePoint = relativePoint, x = x, y = y }
     end
 end
 
--- `parent` is the window's content area; the page fills it.
-function CrewUI.Build(parent)
-    view = CreateFrame("Frame", nil, parent)
-    view:SetAllPoints(parent)
-    view:Hide()
+local function Build()
+    frame = Skin.Window("FishTalesProfileFrame", "Fish Tales  |cffa0a0a0Profile|r", WIDTH, HEIGHT, ICON)
+    frame:SetScale(ns.settings.scale or 1)
+    frame.onMoved = SavePosition
+    local saved = ns.db.profileWindow
+    if type(saved) == "table" and saved.point then
+        frame:SetPoint(saved.point, UIParent, saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
+    else
+        frame:SetPoint("CENTER", UIParent, "CENTER", 120, 0)
+    end
 
-    local tabs = Skin.PageTabs(view)
-    tabs:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
-    tabs:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
-    tabs:SetTabs({ { key = "manifest", label = "Manifest" } })
+    -- Header: the member's name, with their guild beside it.
+    local heading = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    heading:SetPoint("TOPLEFT", frame, "TOPLEFT", 64, -32)
+    frame.heading = heading
+    local guild = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    guild:SetPoint("LEFT", heading, "RIGHT", 10, -1)
+    guild:SetTextColor(0.8, 0.8, 0.8)
+    frame.guild = guild
 
-    local count = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    count:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
-    view.count = count
-
-    -- Member list, under a search box.
-    local box = Skin.Search(view, LIST_W - 8, function(text)
-        text = text:match("^%s*(.-)%s*$") or ""
-        if text == search then return end
-        search = text
-        roster.offset = 0
-        CrewUI.Refresh()
-    end, "Search crew")
-    box:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 6, -10)
-
-    local rosterCard = Skin.Card(view)
-    rosterCard:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -38)
-    rosterCard:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", 0, 0)
-    rosterCard:SetWidth(LIST_W)
-    roster = Skin.List(rosterCard, NAME_H, NewName, FillName)
-    roster:SetPoint("TOPLEFT", rosterCard, "TOPLEFT", 4, -5)
-    roster:SetPoint("BOTTOMRIGHT", rosterCard, "BOTTOMRIGHT", -3, 5)
-
-    -- Everything about the picked member sits in `detail`.
-    local detail = CreateFrame("Frame", nil, view)
-    detail:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", LIST_W + 10, -8)
-    detail:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
-    view.detail = detail
-
-    local empty = view:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    empty:SetPoint("CENTER", detail, "CENTER", 0, 20)
-    empty:SetWidth(320)
-    empty:SetText("No crew cards yet.\n\nCards arrive from guildmates running Fish Tales while you are both online.")
-    view.empty = empty
+    local ground = Skin.Ground(frame)
+    ground:SetPoint("TOPLEFT", frame, "TOPLEFT", 4, CONTENT_TOP)
+    ground:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -4, 4)
+    local detail = CreateFrame("Frame", nil, frame)
+    detail:SetPoint("TOPLEFT", ground, "TOPLEFT", 14, -10)
+    detail:SetPoint("BOTTOMRIGHT", ground, "BOTTOMRIGHT", -14, 10)
 
     -- Gear and model.
     local doll = Skin.Card(detail)
@@ -556,9 +607,9 @@ function CrewUI.Build(parent)
     -- dressing room: left-drag turns, the wheel zooms, right-drag pans, and hovering
     -- shows the dressing room's buttons (zoom, turn, reset view). Its actors can be
     -- drawn as another race (SetModelByUnit's customRaceID).
-    local ok, frame = pcall(CreateFrame, "ModelScene", nil, doll, "PanningModelSceneMixinTemplate")
-    if ok and frame and frame.TransitionToModelSceneID and frame.GetPlayerActor then
-        scene = frame
+    local ok, sceneFrame = pcall(CreateFrame, "ModelScene", nil, doll, "PanningModelSceneMixinTemplate")
+    if ok and sceneFrame and sceneFrame.TransitionToModelSceneID and sceneFrame.GetPlayerActor then
+        scene = sceneFrame
         scene:SetPoint("TOPLEFT", doll, "TOPLEFT", PAD + SLOT + 8, -PAD)
         scene:SetPoint("BOTTOMRIGHT", doll, "TOPRIGHT", -(PAD + SLOT + 8), -PAD - dollH)
         scene.normalIntensity, scene.highlightIntensity = 0.75, 1.2 -- as the dressing room
@@ -571,66 +622,126 @@ function CrewUI.Build(parent)
     end
 
     local modelNote = doll:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    modelNote:SetPoint("TOP", doll, "TOP", 0, -PAD - dollH / 2 + 30)
+    modelNote:SetPoint("TOP", doll, "TOP", 0, -PAD - dollH / 2 + 40)
     modelNote:SetWidth(220)
     modelNote:Hide()
-    view.modelNote = modelNote
+    frame.modelNote = modelNote
 
     -- One short line under the weapon slots, clear of the model.
     local modelHint = doll:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     modelHint:SetPoint("TOP", weapons[2], "BOTTOM", 0, -8)
     modelHint:SetWordWrap(false)
     modelHint:Hide()
-    view.modelHint = modelHint
+    frame.modelHint = modelHint
 
     -- Who they are.
     local idCard = Skin.Card(detail)
     idCard:SetPoint("TOPLEFT", doll, "TOPRIGHT", 10, 0)
     idCard:SetPoint("TOPRIGHT", detail, "TOPRIGHT", 0, 0)
-    idCard:SetHeight(84)
-    local who = idCard:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    who:SetPoint("TOPLEFT", idCard, "TOPLEFT", 12, -13)
-    who:SetPoint("RIGHT", idCard, "RIGHT", -12, 0)
-    who:SetJustifyH("LEFT")
-    who:SetWordWrap(false)
-    view.who = who
-    local what = idCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    what:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -6)
-    view.what = what
-    local seen = idCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    seen:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -6)
-    view.seen = seen
+    idCard:SetHeight(ID_H)
+    local what = idCard:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    what:SetPoint("TOPLEFT", idCard, "TOPLEFT", 12, -13)
+    what:SetPoint("RIGHT", idCard, "RIGHT", -12, 0)
+    what:SetJustifyH("LEFT")
+    what:SetWordWrap(false)
+    frame.what = what
+    local facts = idCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    facts:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -8)
+    facts:SetPoint("RIGHT", idCard, "RIGHT", -12, 0)
+    facts:SetJustifyH("LEFT")
+    facts:SetJustifyV("TOP")
+    facts:SetSpacing(4)
+    frame.facts = facts
+
+    local whisper = Skin.Button(idCard, "Whisper", 100, 22, function()
+        if current then ns.MemberMenu.Whisper(current) end
+    end)
+    whisper:SetPoint("BOTTOMLEFT", idCard, "BOTTOMLEFT", 12, 12)
+    frame.whisper = whisper
+    local invite = Skin.Button(idCard, "Invite", 100, 22, function()
+        if current then ns.MemberMenu.Invite(current) end
+    end)
+    invite:SetPoint("LEFT", whisper, "RIGHT", 8, 0)
+    frame.invite = invite
 
     -- Their professions, each with a bar.
     local profCard = Skin.Card(detail)
     profCard:SetPoint("TOPLEFT", idCard, "BOTTOMLEFT", 0, -10)
     profCard:SetPoint("TOPRIGHT", idCard, "BOTTOMRIGHT", 0, -10)
     profCard:SetHeight(62)
-    view.profCard = profCard
+    frame.profCard = profCard
     local profTitle = profCard:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     profTitle:SetPoint("TOPLEFT", profCard, "TOPLEFT", 12, -12)
     profTitle:SetText("Professions")
     local noProfs = profCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     noProfs:SetPoint("TOPLEFT", profTitle, "BOTTOMLEFT", 0, -8)
-    noProfs:SetText("None shared yet")
-    view.noProfs = noProfs
+    frame.noProfs = noProfs
 
-    view:SetScript("OnShow", function()
-        ns.Crew.Share(false) -- your own card is always current when you look
-        CrewUI.Refresh()
+    -- Trophy places and their latest tales, in the room that's left.
+    local latelyCard = Skin.Card(detail)
+    latelyCard:SetPoint("TOPLEFT", profCard, "BOTTOMLEFT", 0, -10)
+    latelyCard:SetPoint("BOTTOMRIGHT", detail, "BOTTOMRIGHT", 0, 0)
+    frame.latelyCard = latelyCard
+    local latelyTitle = latelyCard:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    latelyTitle:SetPoint("TOPLEFT", latelyCard, "TOPLEFT", 12, -12)
+    latelyTitle:SetText("Lately")
+    for i = 1, LATELY_LINES do
+        local line = latelyCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        line:SetPoint("TOPLEFT", latelyCard, "TOPLEFT", 12, -(34 + (i - 1) * 17))
+        line:SetPoint("RIGHT", latelyCard, "RIGHT", -12, 0)
+        line:SetJustifyH("LEFT")
+        line:SetWordWrap(false)
+        latelyLines[i] = line
+    end
+    local noLately = latelyCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    noLately:SetPoint("TOPLEFT", latelyTitle, "BOTTOMLEFT", 0, -8)
+    noLately:SetText("No tales or trophies yet")
+    frame.noLately = noLately
+
+    frame:SetScript("OnShow", function()
+        if current == ns.player.name then ns.Crew.Share(false) end -- your own card is current when you look
+        ProfileUI.Refresh()
         if not ticker and C_Timer and C_Timer.NewTicker then ticker = C_Timer.NewTicker(1, Watch) end
     end)
-    view:SetScript("OnHide", function()
+    frame:SetScript("OnHide", function()
         if ticker then ticker:Cancel(); ticker = nil end
     end)
-    return view
 end
 
-ns.Crew.OnChange(function() CrewUI.Refresh() end)
-ns.Comms.OnPeersChanged(function() CrewUI.Refresh() end)
+---------------------------------------------------------------------------
+-- Public
+---------------------------------------------------------------------------
+
+-- Opens the window on a member (your own character if `name` is left out).
+function ProfileUI.Show(name)
+    if not ns.db then return end
+    name = name or ns.player.name
+    local member = ns.Members.Get(name)
+    current = member and member.name or name
+    if not frame then Build() end
+    if frame:IsShown() then
+        if current == ns.player.name then ns.Crew.Share(false) end
+        ProfileUI.Refresh()
+    else
+        frame:Show()
+    end
+    if frame.Raise then frame:Raise() end
+end
+
+function ProfileUI.IsShown()
+    return frame ~= nil and frame:IsShown()
+end
+
+function ProfileUI.ApplyScale()
+    if frame then frame:SetScale(ns.settings.scale or 1) end
+end
+
+ns.Members.OnChange(function() ProfileUI.Refresh() end)
+ns.Feed.OnChange(function() ProfileUI.Refresh() end)
+ns.Stats.OnChange(function() ProfileUI.Refresh() end)
 -- An item the game had to fetch has arrived: its quality colour can be drawn now.
 ns.On("GET_ITEM_INFO_RECEIVED", function()
-    if not view or not view:IsVisible() or not selected then return end
-    local card = ns.Crew.Get(selected)
-    if card then FillGear(card) end
+    if not frame or not frame:IsVisible() or not current then return end
+    local _, card = Lookup(current)
+    FillGear(card or NO_CARD)
 end)

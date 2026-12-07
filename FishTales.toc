@@ -7,6 +7,7 @@
 ## SavedVariables: FishTalesDB
 ## SavedVariablesPerCharacter: FishTalesCharDB
 ## AddonCompartmentFunc: FishTales_OnAddonCompartmentClick
+## OptionalDeps: FishTales_Data
 
 Core.lua
 Feed.lua
@@ -14,11 +15,17 @@ Comms.lua
 Trackers.lua
 Crew.lua
 Stats.lua
+Companion.lua
+Members.lua
 Moderation.lua
+Lookout.lua
+Relay.lua
 Skin.lua
 Toast.lua
 FeedUI.lua
-CrewUI.lua
+ProfileUI.lua
+MemberMenu.lua
+RosterUI.lua
 GuildTab.lua
 TrophyUI.lua
 SettingsUI.lua

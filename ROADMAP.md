@@ -7,6 +7,204 @@ Shipped so far: 0.1 First Cast, 0.2 Stocked Pond, 0.3 Crew Manifest, 0.4 Trophy 
 (plus the Fish Tales tab in the Guild & Communities window) and 0.5 Shipshape (the new
 look). See the README for what each contains.
 
+Next, in order: **0.6 All Hands** (the whole guild, addon or not), **0.7 Harbour Master**
+(the companion app's data in the addon), **0.8 Company Store** (who can craft what).
+
+## One record per member
+
+Until 0.5 a member only exists in Fish Tales if they run it. From 0.6 every page is built
+on one record per guild member, merged from up to three sources. Each field remembers
+where it came from and how old it is, so the window can say "from Blizzard, 2 days ago".
+
+| Source | Covers | Gives | How fresh |
+| --- | --- | --- | --- |
+| Guild roster (in game) | Everyone | Name, level, class, rank, zone, notes, online, away or busy, last seen | Live |
+| Crew card (the addon) | Members with Fish Tales | Gear, looks, professions; later spec, item level, recipes | Live |
+| Blizzard's web API (companion app) | Level 10 and up, not opted out | Gear, profession skill, spec, guild crest, last login | Daily |
+
+When two sources disagree, the newer one wins, and a member's own card beats the API.
+
+## 0.6 "All Hands": the plan
+
+The roster of everyone, a profile window, level-ups for the whole guild and a "While you
+were away" summary. Nothing in stages 1 to 3 changes what guildmates send each other, so
+0.6 and 0.5 work together.
+
+### Stage 1: probe, then the member record
+
+- [x] **Extend `/ft probe`** (written: the ROSTER, CREST, SPEC and RECIPES sections).
+- [x] **Run it in game.** Done on build 71309, inside the Stockade and out of a fight. (A run in Stormwind was overwritten by it; the probe now keeps its last four reports.)
+  - [x] `GetGuildRosterInfo` gives the same 17 values in the same order as the retail client: name with surname, rank name, 0-based rank index, level, class name, zone (offline members keep their last zone), public and officer note, online, away or busy as a number, class token, GUID. `GetGuildRosterLastOnline` gives years, months, days, hours for offline members and nothing for online ones.
+  - [x] All 36 rows came through with offline members included (`GetGuildRosterShowOffline` was true; not yet tried with it off). The roster is not in at login: two reads found it empty, the first full one came 3 seconds later. `GuildRoster` is gone; `C_GuildInfo.GuildRoster` is the request.
+  - [x] No roster value was secret inside the dungeon. Not yet tried during a fight; `Members.lua` copes either way.
+  - [x] The crest can be drawn: `GetGuildTabardFiles` (six texture files), `GetGuildLogoInfo` (colours, emblem 414979, style 73), `C_GuildInfo.GetGuildTabardInfo("player")` (the same as a table) and `SetLargeGuildTabardTextures` all exist.
+  - [x] `GetGuildRosterMOTD` works; the guild's message is 167 characters and holds a web address, so the link fallback has something to find. (The length limit of the guild info text can't be probed without writing to it: test by hand when the link editor is built.)
+  - [x] `Menu.ModifyMenu`, `C_PartyInfo.InviteUnit` (the plain `InviteUnit` is gone), `ChatFrameUtil.SendTell` and `TooltipDataProcessor.AddTooltipPostCall` exist. Still to try by hand: a whisper and an invite to a name with a surname.
+  - [x] Item level: `GetAverageItemLevel` works (53.5 overall, 50.8 equipped). Spec: on a hunter, `C_SpecializationInfo` reports one spec, id 1485, named "Hunter", so Forever's spec is just the class and adds nothing. What a member put points into would have to be read from the trait system (`C_ClassTalents.GetActiveConfigID` answers).
+  - [ ] Recipes, for 0.8: `GetAllRecipeIDs` gave 275 with the profession window shut, but the window had been open earlier in the session, so it is not yet known whether they can be read without ever opening it. The probe now also says which profession the list is for and how many are learned: run it straight after logging in, before opening any profession.
+- [x] **`Members.lua`**, the member record (built; checked against a mock of the game, and in game the snapshot saved all 36 members with level, class and last-online time):
+  - Reads the roster (today `Moderation.lua` does its own read for ranks: it asks `Members` instead, so there is one reader).
+  - Merges the roster row with the crew card from `Crew.lua`; leaves a slot for the companion's data (0.7).
+  - Asks the game for a fresh roster every 15 seconds or so while the window is open, every few minutes otherwise.
+  - Saves a small snapshot per guild in `FishTalesDB.roster`: level, rank, class, when we last saw them online, when we first saw them, the addon version they last said hello with.
+  - Parses the `FT ...:` lines of the guild info text in one place (officers, block, and the new links).
+  - `Members.List()`, `Members.Get(name)`, `Members.OnChange(fn)`.
+  - `Members.OnRoster(fn)` hands over what changed in each read (joins, leaves, level-ups, rank changes); stage 3's `Lookout.lua` turns those into tales.
+- [x] **Rules for a trustworthy read:** never compare against a roster that is empty, partly loaded or holds a secret value; a member only counts as gone after two full reads without them; snapshots are per guild.
+
+### Stage 2: the Roster page and the profile window
+
+Built and run against a mock of the game (every page built, filters, sorting, menus and the profile window driven by fake clicks, with and without the game's templates). A ticked box below means that; the list after it is what still needs eyes in the game.
+
+- [x] **Roster replaces the Crew tab** (`RosterUI.lua`; `/ft roster`, and `/ft crew` keeps working and opens it). One list of members instead of two.
+- [x] **Guild header** above the list: crest (drawn by the game's `SetLargeGuildTabardTextures`; the fishing icon if that draws nothing), guild name, members, online now, how many run Fish Tales, the message of the day (hover for all of it), and link buttons.
+- [x] **Columns:** online dot (green, away, busy, offline), name in class colour, level, rank, zone, professions (icons, when a card or the companion knows them), last seen, and a mark with the Fish Tales version for members who have it. Click a column heading to sort.
+- [x] **Filters:** search (name, class, rank, zone, note, profession), class buttons, Online only, Near my level, With Fish Tales / Without.
+- [x] **Near my level:** a filter that keeps members within a set number of levels of you (3, 5 or 10, in Settings; default 5), nearest first.
+- [x] **Hover tooltip:** name, level, class, rank, zone, last seen, notes, then whatever the card adds (professions with skill, later spec and item level), with a line saying how old the card is.
+- [x] **Profile window** (`ProfileUI.lua`, `/ft profile Name`): the old Crew detail (gear, 3D model, professions) moved into its own window that anything can open: a roster row, a tale, a trophy row, the right-click menu. A member without a card shows the roster facts and "No Fish Tales". It has Whisper and Invite buttons, and uses the spare room for trophy places and recent tales.
+- [x] **Right-click a member** (`MemberMenu.lua`; `MenuUtil.CreateContextMenu`, confirmed on Forever): View profile, Whisper, Invite, Copy name (a small box to copy from: addons can't write to the clipboard), and for officers Block or Unblock and "Remove everything from them", each asking first.
+- [x] **"View profile" and "Copy name" on the game's own menus** for a guildmate (chat names, unit frames, the guild window), through `Menu.ModifyMenu`.
+- [x] **Links:** lines in the guild info text, readable with no officer online:
+  ```
+  FT discord: https://discord.gg/...
+  FT softres: https://...
+  FT addon: https://...
+  ```
+  Web addresses in the message of the day are picked up as a fallback. Each link is a button that opens a box to copy the address from (the game can't open a browser).
+- [ ] **An Edit button for the links**, for members who may edit the guild info: it rewrites only the `FT` link lines and leaves the rest of the text alone. Not built yet; until then an officer types the lines into the guild info by hand.
+- [x] **Who has the addon:** the version from each hello is saved, so the roster shows it for members who are offline too. No separate tab: a column, a filter and the count in the header.
+
+Still to check in the game (the mock can't show any of these):
+
+- [ ] How the page looks: column widths, the header card, long zone and rank names, the class buttons.
+- [ ] The crest draws, with the guild's colours.
+- [ ] Whisper and Invite reach a member whose name has a surname.
+- [ ] The Fish Tales entries appear on the game's menus (right-click a guildmate's name in chat, and in the guild window), and only for guildmates.
+- [ ] The 3D model in the profile window still works as it did on the Crew page.
+
+### Stage 3: level-ups for everyone, and "While you were away"
+
+Built and run against the mock of the game, like stage 2. Not yet seen in the game.
+
+- [x] **`Lookout.lua`** turns what `Members.lua` finds between two roster reads into tales.
+- [x] **Live level-ups:** a member's level rose since the last read, so a level tale is told locally, with a toast and chat line like any other. It works for members without the addon. With no window open the roster is now asked for once a minute (it was every five), so these arrive soon.
+  - These "seen" tales are worked out by each client from the game's own roster. They are never sent, and never passed on in catch-up, so they can't be forged or relayed.
+  - Every client gives a seen tale the same id, so "Nice catch!" and an officer's removal still reach everyone who has it.
+  - A member with the addon also tells their own level-up. The two are matched by name and level so the feed shows one: their own tale takes the seen one's place (keeping its cheers), with no second toast.
+  - After 15 minutes without a complete roster read (a long dungeon, say), what is found goes in the feed without toasts.
+- [x] **While you were away:** at login, once the roster is complete, the snapshot from your last session is compared with now:
+  - who levelled, from what to what,
+  - who joined, who left, who changed rank,
+  - who is back after 30 days or more (measured up to your last session, so being away yourself for a month doesn't make everyone look returned).
+  - Shown as one toast ("While you were away: 6 level-ups, 2 new members") that opens a panel at the top of the Daily Catch. Not a burst of toasts, and not added to the feed, because nobody knows when each one happened.
+  - Members who left are added to the panel about a minute after login, when a second roster read agrees they are gone.
+  - The panel stays until you close it, survives a `/reload`, and is forgotten after a day. `/ft away` brings a closed one back.
+  - A gap under five minutes (a `/reload`) isn't "away": its changes are told as ordinary tales.
+  - The first login with 0.6 only takes the snapshot; there is nothing to compare with.
+- [x] **Settings**, on a new Alerts tab of the Settings page: "Level-up alerts": every level, every 5, every 10, off. A second switch for the away summary. The step applies to toasts, chat lines and the away summary; the feed still lists every level-up, and its own filter hides them.
+- [x] **Joins, leaves, promotions and returns as live tales**, from the same comparison (new tale kinds, local only). They are news about the guild rather than something a member did, so the Daily Catch lists them on a **Guild tab** beside Feed. They stay out of the feed, its "tales today" count, the minimap button's unread count and the guild window's tab; a member's profile still lists their own.
+  - A join gets a toast but no chat line, and a leave gets neither: the game prints its own line for both.
+  - Only promotions are tales. A demotion is listed in the away summary as a rank change and is otherwise not announced.
+
+Still to check in the game:
+
+- [ ] A guildmate without the addon gains a level while you are on: the tale, the toast, and how long it takes to show.
+- [ ] A guildmate with the addon gains a level: the feed shows it once.
+- [ ] Log out, have someone level or join, log back in: the toast, the panel and its layout above the list.
+- [ ] The Guild tab on the Daily Catch: someone joins, leaves or is promoted while you are on.
+- [ ] The icons picked for joins, leaves, promotions and returns (`/ft icons` can find better ones).
+
+### Stage 4: alts
+
+Built and checked against the mock of the game; not yet looked at in game.
+
+- [x] **Group a member's alts under their main** on the roster: the **Alts** button beside the filters (off by default, remembered). An alt moves to right under its main, set in a little; one whose main is filtered out stays where the sort put it. Searching for a main finds its alts.
+- [x] **With the addon:** the saved data is account-wide, so the addon knows your characters in this guild (each is noted when it logs in with 0.6). Nothing is shared until you pick **My main** in Settings; your crew card then carries the main and the list of your characters in one new message (`K`), which older versions ignore. Setting it back to "Not set" tells the guild too.
+- [x] **Both ends must agree:** an alt's card naming a main only counts when the main's own card names itself and lists that alt, so nobody can call themselves the guild master's alt. The cost: guildmates see the grouping only after the main has logged in once since the alt was added.
+- [x] **Without the addon:** a guild note of the form `alt of Name`, `alt: Name`, `alt - Name`, `Name's alt` or `Name alt`, matched against the roster (a first name is enough when only one member has it). A card beats a note; an alt of an alt belongs to the main at the end of the chain; notes that point at each other group nobody.
+- [x] **"Alt of Name" / "Alts: A, B"** on the roster tooltip and in the profile window.
+
+**To check in game:**
+
+- [ ] The filter row still fits with the Alts button on it (search box, class buttons, three buttons, then the With/Without switch on the right). With ten classes present it is tight.
+- [ ] The Settings page still fits now that the Roster card has a second row.
+- [ ] Log in on two characters, pick a main, and have a guildmate confirm both appear grouped.
+- [ ] How the guild's real notes are written: add the shape to `NoteMain` in `Members.lua` if they use another.
+
+### Files
+
+| File | Change |
+| --- | --- |
+| `Members.lua` | New: roster reads, snapshot, merged member records, guild info lines |
+| `RosterUI.lua` | New: the Roster page and guild header |
+| `ProfileUI.lua` | New: the profile window; takes the gear, model and profession code from `CrewUI.lua`, which goes |
+| `MemberMenu.lua` | New: the right-click menu for a member, the copy box, and the entries added to the game's own menus |
+| `FeedUI.lua`, `TrophyUI.lua` | A click on a tale or a trophy row opens that member's profile |
+| `Lookout.lua` | New: tales from roster changes, the away summary |
+| `Toast.lua`, `FeedUI.lua` | A toast can open something of its own; the away panel and the Guild tab |
+| `Moderation.lua` | Gets ranks and info-text lines from `Members`; officer actions join the right-click menu |
+| `Feed.lua` | Locally seen tales, matching them with a member's own tale, the level-up step |
+| `Crew.lua` | Your characters and your main; the `K` message |
+| `Companion.lua` | New (the first piece of 0.7): reads the companion app's data, keeps a sheet per member |
+| `Relay.lua` | New (0.7): shares those sheets with the guild |
+| `Comms.lua` | Never serves locally seen tales in catch-up; saves each peer's version |
+| `UI.lua`, `Core.lua`, `SettingsUI.lua`, `Probe.lua`, `FishTales.toc`, `README.md` | The tab, commands, new settings, new probes, new files |
+
+### Testing
+
+- [ ] The mock harness: fake rosters fed through `Members` and `Lookout` for each case (level up, level skipped past a step, join, leave, rank change, partial read, secret value, first run, a second guild). Done for `Members` (stage 1), the stage 2 windows, `Lookout` with the away summary (stage 3), alts (stage 4) and the companion's data.
+- [ ] In game: the probe report; the roster against the game's own guild window; whisper and invite on a member with a surname; a guildmate without the addon gaining a level; logging out, having someone level, logging back in.
+
+### To confirm
+
+| Question | Assumed |
+| --- | --- |
+| Does Roster replace the Crew tab? | Yes |
+| Does the level-up step hide level-ups from the feed too, or only quieten alerts? | Alerts only |
+| Is "All Hands" the name? | Yes |
+| May the addon rewrite the `FT` lines of the guild info for officers? | Yes, on a button press |
+
+## 0.7 "Harbour Master": the companion's data in the addon
+
+The companion app itself is a separate project (see below). This is the addon's half.
+
+- [x] **Read the companion's data** at login (`Companion.lua`, built during 0.6): the app writes an addon folder `FishTales_Data` holding one table, `FishTalesCompanionData` (format in the companion project's `docs/data-format.md`). Fish Tales lists it as an optional dependency, checks it the way it checks a message from a stranger, and merges it into the member record as the third source. The member running the app sees it straight away, with no relay. `/ft companion` says what was loaded, or why nothing was.
+  - A member's sheet stands in for a crew card when there is none, or when Blizzard says the member has played since their card was last heard. Their own card wins whenever it is at least as new, and yours always does.
+  - Spec comes from the sheet either way (the game's own API has no spec on Forever).
+  - [ ] In game: does the game load `FishTales_Data` (tick "Fish Tales Data" in the addon list), and do the API's race numbers match the game's, so the profile model draws the right race?
+  - [ ] Item level (`ilvl`) is read by nothing yet; known recipes (`recipes`) wait for 0.8.
+- [x] **Per-character sheets with revisions** (`Companion.lua`), for the companion's data: each member's sheet is kept as one line of text with a revision (when that picture was first fetched) and a hash. A later sync that finds the same gear, level and professions is the same sheet, so it keeps its revision and is not sent again. Crew cards, trophy counts and recipes don't use this yet.
+- [x] **Relay to the guild** (`Relay.lua`; five new message kinds, `D N I W Y`, which older versions ignore). Nothing is sent that wasn't asked for:
+  - A trusted member says in one message how many sheets they hold and a hash of all of them (40 to 70 seconds after logging in, and 20 to 40 seconds after anyone else does).
+  - A member to whom that is news asks for the list (18 characters per sheet), then for exactly the sheets that are missing or newer. Sheets arrive in pieces of 200 bytes at about one message a second, behind tales and crew cards.
+  - It all goes to the whole guild, so one answer serves everyone missing the same thing, and a member who hears someone else ask doesn't ask again. A list that held nothing new is remembered and never asked about again.
+  - A lost piece is asked for again (three more times at most); a sheet that arrives whole and fails its checks is not.
+  - Run against the real data file through the mock: 36 members took 115 messages (23 KB) and 190 seconds for a member who had nothing; the next login cost one message.
+- [x] **Trust:** sheets are taken only from ranks the guild chooses: `FT companion: N` in the guild info (0 switches sharing off), the officer ranks without that line. The sender's rank is looked up on the roster, as for moderation. A trusted member who received the sheets serves them too. A shared sheet is marked "shared by Name", never replaces a member's own crew card, is hidden if whoever shared it is blocked, and is refused when it is for someone off the roster, on the private line, or dated ahead of the receiver's clock. A member who leaves the guild loses their sheet.
+- [ ] **Cards for offline members** through the same exchange (so a member's own crew card reaches guildmates who were offline when it was sent). Not built: only the companion's sheets travel this way so far.
+- [ ] **To check in game:**
+  - [ ] A guildmate without the app sees gear and professions for a member without the addon, marked "shared by" you. `/ft companion` on both sides.
+  - [ ] It keeps to its pace while other traffic is going (tales, crew cards), and in a fight or a dungeon where the game holds addon messages back.
+  - [ ] A second officer serves the sheets while you are offline.
+- [x] **Leaving members out:** `FT private: Name1, Name2` in the guild info. Every addon drops companion data for those names (built), and the app leaves them out when it is told the list. A character whose Blizzard account has "Community Sites and Apps" switched off is never fetched in the first place.
+- [x] **Profile window and roster:** spec, gear and professions for members without the addon, marked "from Blizzard's site" with their age. (Item level still to show.)
+- [ ] **Guild crest from the API**, if the game can't draw it.
+
+## 0.8 "Company Store"
+
+- [ ] **Crafting directory ("The Cannery"):** search for an item or recipe and see who can make it, crafters online first, with a whisper button.
+  - Each addon shares its own character's recipes. Idea: one bit per recipe against the game's own recipe list, so a profession fits in one or two messages. Probe first: can recipes be read without opening the profession window?
+  - Members without the addon show skill level only, unless the companion finds that the API lists known recipes per character (not confirmed for Forever).
+- [ ] **Item tooltips:** "Can craft: Name, Name" on any item a guildmate can make, online first, a few names at most. On a recipe: who already knows it. Guarded so it does nothing in fights.
+- [ ] **Craft requests:** a board where members post what they need and crafters pick it up.
+- [ ] **Guild goals:** a shared target such as "500 fish this week", with a progress bar and a tale when it's reached.
+- [ ] **Officer tools:** granting titles, adjusting numbers, checks for impossible numbers. *Suggested to defer.*
+- [ ] **Fishing extras:**
+  - [ ] Personal fishing log (what you caught and where)
+  - [ ] Rare catches as tales in the feed
+  - [ ] Reminder before fishing tournaments
+
 ## Before the guild gets it
 
 - [x] **Restrict or remove `/ft test send`.** Done in 0.4.1: test tales travel as their own kind (`X`), so receivers mark them as tests, drop them at reload and never re-share them. Clients on 0.4.0 ignore them.
@@ -28,11 +226,17 @@ look). See the README for what each contains.
 
 - [ ] **More kinds of tale:** boss and dungeon first kills, Exalted reputations, new mounts, rare fish, deaths.
 - [ ] **Champion tales:** a tale when someone takes first place on a weekly board.
+- [ ] **Roster tales:** joins, leaves, promotions and welcome-backs (0.6, stage 3).
 
-## Crew
+## Roster and profiles (after 0.6)
 
-- [ ] **Alt linking:** group a member's alts under their main.
-- [ ] **Cards for offline members:** at login, clients swap a small list of which cards they hold and how new each is, then send only the missing or newer cards. Works without the companion app.
+- [ ] **"Up for" flags:** a member with the addon marks themselves up for a dungeon, questing or fishing; the roster shows it and can filter on it. Says what people want to do now, which a level range can't.
+- [ ] **Things to do together:** for members near your level, suggest dungeons and zones. Needs a hand-kept table of Forever's level ranges.
+- [ ] **"In your zone" and "3 guildmates in Stranglethorn"** lines, straight from the roster.
+- [ ] **Profile links in chat:** a clickable `[Fish Tales: Name]` that opens the profile.
+- [ ] **Private notes** on guildmates, kept on your own computer.
+- [ ] **Item level on the crew card**, for the tooltip and the profile. Spec is just the class on Forever (see the stage 1 probe); showing where a member's talent points went needs the trait system looked into first.
+- [ ] **A nudge:** a button that whispers the addon's download link to a member without it. One press, one whisper; never automatic.
 - [x] **Real models for other races** (built: the Crew model is now a ModelScene actor).
   Probe result (build 71037): **works** through `ModelSceneActor:SetModelByUnit("player", ..., customRaceID)`
   (7th argument, added in retail 11.2.5; the in-game shop uses it). Panel D drew a Human wearing the tried-on
@@ -44,33 +248,24 @@ look). See the README for what each contains.
 - [ ] **Portrait booth:** a button that photographs your own character on a plain background with
   `Screenshot()` (available; the client saves jpeg at quality 3 by default) and records where the model sat,
   so the companion app can crop it and share a true portrait (face, hair, transmog) with the guild.
+  The web API's character renders may do the same job with no button; only members running the app
+  would see either, since pictures can't travel over the addon channel.
 - [ ] **"Transmogged" line** on gear tooltips.
+- [ ] **Remember the profile model's zoom**, or start it closer: it opens small.
 
 ## Trophies
 
 - [ ] **Derbies:** weekly or officer-set competitions.
 - [ ] **Titles** for champions, possibly shown in chat.
 - [ ] **More boards:** rarest catch, Angler of the Week, levels gained this week, dungeons cleared, gold looted.
-- [ ] **Notice Board:** message of the day and guild events.
+- [ ] **Notice Board:** guild events. (The message of the day moves to the roster header in 0.6.)
 
 ## Window and look
 
 0.5 left room for more: each page has a tab strip that holds one tab today.
 
-- [ ] **More page tabs:** for example Feed / Notice Board on the Daily Catch, Manifest / Cannery on Crew, Boards / Derbies on Trophies.
-- [ ] **Use the spare room on the Crew page** (the right column under the professions): trophy places, recent tales, alts.
+- [ ] **More page tabs:** for example Feed / While you were away / Notice Board on the Daily Catch, Boards / Derbies on Trophies.
 - [ ] **Settings in their own window**, once there are enough of them to need it.
-- [ ] **Remember the Crew model's zoom**, or start it closer: it opens small.
-
-## 0.6 "Company Store"
-
-- [ ] **Crafting directory ("The Cannery"):** who can craft what, with a whisper button. *Deferred for now.*
-- [ ] **Guild goals:** a shared target such as "500 fish this week", with a progress bar and a tale when it's reached.
-- [ ] **Officer tools:** granting titles, adjusting numbers, checks for impossible numbers. *Suggested to defer.*
-- [ ] **Fishing extras:**
-  - [ ] Personal fishing log (what you caught and where)
-  - [ ] Rare catches as tales in the feed
-  - [ ] Reminder before fishing tournaments
 
 ## Moderation
 
@@ -82,7 +277,7 @@ Gaps today: live tales, crew cards and trophy counts are always filed under the 
 catch-up answers carry their own name field for each tale (`Comms.lua`), so a tampered addon could
 relay tales credited to anyone. Nothing can be deleted, and catch-up would bring a cleared tale back.
 
-- [ ] **Hide members who've left the guild:** tales, cards and counts for characters no longer on the roster are hidden. Kicking someone cleans up their data everywhere.
+- [ ] **Hide members who've left the guild:** tales, cards and counts for characters no longer on the roster are hidden. Kicking someone cleans up their data everywhere. (Easy once `Members.lua` exists.)
 - [ ] **Record who relayed each caught-up tale**, so an officer can remove everything a bad actor passed along.
 - [ ] **Disowning tales:** if your addon sees a tale credited to you that it never told, it tells the guild and everyone drops it.
 - [x] **Officer actions**, checked against the sender's rank (0.4.1, `Moderation.lua`):
@@ -90,7 +285,7 @@ relay tales credited to anyone. Nothing can be deleted, and catch-up would bring
   - [x] Remove everything from a member (tales, card, counts): `/ft mod wipe Name`
   - [ ] Reset a member's trophy counts on their own (today only as part of a wipe)
   - [x] Block a member (their future messages are ignored): `/ft mod block Name`
-  - [ ] Right-click menu on crew members (today: `/ft mod` commands)
+  - [ ] Right-click menu on members (0.6, stage 2; today: `/ft mod` commands)
 - [x] **Remembered deletions:** each client keeps a list of what was removed, so catch-up can't bring it back. Officers' addons share the list when someone logs in, like crew cards.
 - [x] **Blocklist in the guild info text** (e.g. `FT block: Name1, Name2`): only allowed ranks can edit it and everyone can read it, so it works with no officer online. Can also hold the officer-rank setting.
 - [x] **Moderation log:** every action shows which officer took it (`/ft mod log`, chat only for now).
@@ -113,52 +308,51 @@ Who counts as an officer (pick one):
 
 Limits: an officer's account becomes trusted; members can still lie about their own counts (this cleans
 up afterwards, it doesn't prevent it); until an officer is online or the info text is updated, members
-who haven't heard about a removal still see the data. With the companion app, admin rights come from a
-Discord role and deleting on the service removes data for every app user.
+who haven't heard about a removal still see the data.
 
-## Sync groundwork in the addon (needed before the app)
+## Companion app
 
-- [ ] **Per-character documents with revision numbers** (card, counts, later recipes and logs), so the addon channel and the app carry the same data.
-- [ ] **"Allow guild storage" setting** that travels with each member's card. App users only upload data for members who turned it on.
-- [ ] **Read the app's data-only addon folder** at login, merged through the same checks used for guild messages.
+A separate project, `FishTalesCompanion`, beside this one. The addon must keep working fully
+without it. The app path is never live: its data is as fresh as your last login or `/reload`.
 
-## Companion app and guild service
+### Version one (being built)
 
-The addon must keep working fully without the app. The app path is never live: data from the service is as fresh as your last login or `/reload`.
+One member, or a few, runs it. It needs no server.
 
-- [ ] **Service:** Cloudflare Worker with a D1 database.
-  - Discord sign-in, optionally limited to a role
+- [ ] **Rust, in the Windows system tray**, with a "Start with Windows" switch. Small footprint; idle until a sync is due.
+- [ ] **Pulls from Blizzard's web API** with an API client the person running it registers themselves: the guild roster and crest, then each member's profile, gear, professions and spec. Once a day by default, or on "Sync now".
+- [ ] **Writes the `FishTales_Data` addon folder** for the game to read. Never writes to the game's saved data and never touches the Fish Tales folder.
+- [ ] **Leaves members out:** a list in the app; a profile the API refuses (below level 10, never logged out, or the account's "Community Sites and Apps" setting off) counts as opted out.
+- [ ] **Finds out what the API really offers for Forever.** What is known so far comes from community probing in November 2026, not from Blizzard: the `profile-forever-{region}` namespace, characters addressed as `name-surname` with no realm, an app key with no player sign-in. Whether it lists each character's known recipes is the open question that matters most for the crafting directory.
+
+### Later
+
+- [ ] **Daily Catch to Discord:** the app reads the addon's saved data and posts tales to a channel. A reason for more members to run it.
+- [ ] **Updater:** installs the addon from GitHub releases, keeps a backup of the previous version, says when a game restart is needed, and updates itself with a code-signed installer.
+- [ ] **Portraits:** character renders from the API, or the portrait booth's screenshots, written into the data folder.
+- [ ] **A guild service** (Cloudflare Worker with a D1 database), only if the guild wants a web page, long feed history or sign-in with Discord:
+  - Discord sign-in, optionally limited to a role; admin rights from a Discord role
   - Push ("my changes") and pull ("changes since my last sync") endpoints
-  - Export and delete-my-data
-  - Rate limits, plus size and schema checks on every upload
-- [ ] **Tray app:**
-  - Small memory footprint; idle until there is work (file change, game start, a timer every few minutes while the game runs)
-  - Discord sign-in, token stored in Windows Credential Manager
-  - Per-category consent switches, all off by default
-  - Watches the game's saved data and uploads what's new (never writes to that file)
-  - Writes the data-only addon folder for the game to read
-  - Finds the game install on its own; handles more than one game account
-- [ ] **Updater:**
-  - Installs the addon from GitHub releases, with room for other hosts later
-  - Keeps a backup of the previous version; says when a game restart is needed
-  - Updates itself, using the code-signed installer
-- [ ] **Later, once the app exists:** guild-wide crafting directory, per-catch fishing logs, long feed history, a guild web page.
+  - Per-category consent switches in the app, all off by default; an "Allow guild storage" setting that travels with each member's card
+  - Export and delete-my-data; rate limits, plus size and schema checks on every upload
+- [ ] **More than Windows**, if anyone plays on a Mac.
 
 ### Open questions
 
 | Question | Answer |
 | --- | --- |
-| App language: Rust (smallest footprint) or C# (easier to maintain)? | |
-| Discord sign-in: a specific role, or just server membership? | |
-| Can app users upload data for other members who opted in, or only their own? | |
-| How long should the service keep tales: 90 days, a year, forever? | |
-| Windows only, or does anyone play on Mac? | |
+| App language: Rust or C#? | Rust |
+| Does the API list known recipes per character on Forever? | The companion session will find out |
+| Which ranks may relay companion data to the guild? | The officer ranks, unless the guild info says `FT companion: N` (assumed; built that way) |
 | Will the GitHub repository be public? | |
+| Does anyone play on Mac? | Version one is Windows only |
+| If there is ever a service: a Discord role or just server membership? How long are tales kept? | |
 
 ## Suggested order
 
-1. Before the guild gets it (test command, git, release zip)
-2. Moderation basics: hide departed members, record relayers, disowning tales
-3. Cards for offline members
-4. Sync groundwork in the addon, then the rest of moderation
-5. Service, then the app, then the updater
+1. 0.6 All Hands, stages 1 to 3 (stage 4 if it fits)
+2. Before the guild gets it: release zip, the open in-game tests
+3. Companion app, version one (in parallel, its own project)
+4. 0.7 Harbour Master: read the companion's data, then revisions, relay and cards for offline members
+5. Moderation gaps: hide departed members, record relayers, disowning tales
+6. 0.8 Company Store
