@@ -418,6 +418,106 @@ function Skin.Search(parent, width, onChange, hint)
     return box
 end
 
+-- A card of big numbers in equal columns, each with a small caption under it.
+-- strip.stats[i].value and strip.stats[i].caption are the font strings to set.
+function Skin.StatStrip(parent, captions)
+    local strip = Skin.Card(parent)
+    local height = 58
+    strip:SetHeight(height)
+    strip.stats = {}
+    for i, caption in ipairs(captions) do
+        local stat = CreateFrame("Frame", nil, strip)
+        local value = stat:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        if GameFontHighlightHuge then value:SetFontObject(GameFontHighlightHuge) end
+        value:SetPoint("TOP", stat, "TOP", 0, -10)
+        value:SetWordWrap(false)
+        stat.value = value
+        local text = stat:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        text:SetPoint("BOTTOM", stat, "BOTTOM", 0, 10)
+        text:SetText(caption)
+        stat.caption = text
+        if i > 1 then
+            local split = strip:CreateTexture(nil, "ARTWORK")
+            split:SetWidth(1)
+            split:SetPoint("TOPLEFT", stat, "TOPLEFT", 0, -10)
+            split:SetPoint("BOTTOMLEFT", stat, "BOTTOMLEFT", 0, 10)
+            split:SetColorTexture(1, 1, 1, 0.10)
+        end
+        strip.stats[i] = stat
+    end
+    local function Place(_, width)
+        if type(width) ~= "number" or width <= 0 then return end
+        local column = width / #strip.stats
+        for i, stat in ipairs(strip.stats) do
+            stat:ClearAllPoints()
+            stat:SetPoint("TOPLEFT", strip, "TOPLEFT", (i - 1) * column, 0)
+            stat:SetSize(column, height)
+            stat.value:SetWidth(column - 16)
+        end
+    end
+    Place(strip, 600)
+    strip:SetScript("OnSizeChanged", Place)
+    return strip
+end
+
+-- A checkbox. onChange(checked) runs on a click; box:SetChecked(bool) sets it.
+function Skin.Check(parent, onChange)
+    local box = Skin.Make("CheckButton", nil, parent, "MinimalCheckboxTemplate")
+        or Skin.Make("CheckButton", nil, parent, "UICheckButtonTemplate")
+    if box then
+        box:SetScript("OnClick", function(self)
+            Skin.Sound()
+            onChange(self:GetChecked() and true or false)
+        end)
+        return box
+    end
+    -- No checkbox art on this client: an On / Off chip instead.
+    local on = false
+    box = Skin.NewChip(parent, "Off", function() onChange(not on) end)
+    function box:SetChecked(checked)
+        on = checked and true or false
+        self:SetLabel(on and "On" or "Off")
+        self:SetOn(on)
+    end
+    return box
+end
+
+-- The game's slider with an arrow at each end, or nil on a client without it.
+-- onChange(value, dragging) runs as it moves, and once more with dragging false when
+-- the thumb is let go; slider:Put(value) sets it without calling onChange.
+function Skin.Slider(parent, width, low, high, step, onChange)
+    local mixin = MinimalSliderWithSteppersMixin
+    if not (type(mixin) == "table" and type(mixin.Event) == "table" and mixin.Event.OnValueChanged) then return nil end
+    local slider = Skin.Make("Frame", nil, parent, "MinimalSliderWithSteppersTemplate")
+    if not slider then return nil end
+    if not (slider.Init and slider.RegisterCallback) then
+        slider:Hide()
+        return nil
+    end
+    slider:SetSize(width, 20)
+    local inner = type(slider.Slider) == "table" and slider.Slider or nil
+    local putting = false
+    local function Snap(value)
+        value = low + math.floor(((value or low) - low) / step + 0.5) * step
+        return math.max(low, math.min(high, value))
+    end
+    slider:Init(low, low, high, math.floor((high - low) / step + 0.5))
+    slider:RegisterCallback(mixin.Event.OnValueChanged, function(_, value)
+        if putting then return end
+        local dragging = inner ~= nil and inner.IsDraggingThumb ~= nil and inner:IsDraggingThumb() and true or false
+        onChange(Snap(value), dragging)
+    end, slider)
+    if inner and inner.HookScript then
+        inner:HookScript("OnMouseUp", function(self) onChange(Snap(self:GetValue()), false) end)
+    end
+    function slider:Put(value)
+        putting = true
+        if inner then inner:SetValue(value) elseif self.SetValue then self:SetValue(value) end
+        putting = false
+    end
+    return slider
+end
+
 -- A progress bar. bar:Fill(value, max) sets how full it is.
 function Skin.Bar(parent, height)
     local bar = CreateFrame("StatusBar", nil, parent)

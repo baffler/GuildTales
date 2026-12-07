@@ -10,7 +10,6 @@ local Skin = ns.Skin
 
 local ROW_H = 44
 local DAY_H = 30    -- a day's heading in the list
-local STRIP_H = 58  -- the strip of numbers
 
 local KINDS = {
     { label = "All" },
@@ -297,19 +296,6 @@ end
 -- The strip of numbers
 ---------------------------------------------------------------------------
 
-local function NewStat(parent, label)
-    local stat = CreateFrame("Frame", nil, parent)
-    local value = stat:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    if GameFontHighlightHuge then value:SetFontObject(GameFontHighlightHuge) end
-    value:SetPoint("TOP", stat, "TOP", 0, -10)
-    value:SetWordWrap(false)
-    stat.value = value
-    local text = stat:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    text:SetPoint("BOTTOM", stat, "BOTTOM", 0, 10)
-    text:SetText(label)
-    return stat
-end
-
 local function FillStats()
     local today = DayKey(time())
     local week = ns.Stats.Week()
@@ -380,36 +366,10 @@ function FeedUI.Build(parent)
     count:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
     view.count = count
 
-    -- The strip of numbers, in four equal columns.
-    local strip = Skin.Card(view)
+    local strip = Skin.StatStrip(view, { "tales today", "crew online", "nice catches this week", "top angler this week" })
     strip:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -8)
     strip:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -8)
-    strip:SetHeight(STRIP_H)
-    view.stats = {
-        NewStat(strip, "tales today"),
-        NewStat(strip, "crew online"),
-        NewStat(strip, "nice catches this week"),
-        NewStat(strip, "top angler this week"),
-    }
-    for i = 2, #view.stats do
-        local split = strip:CreateTexture(nil, "ARTWORK")
-        split:SetWidth(1)
-        split:SetPoint("TOPLEFT", view.stats[i], "TOPLEFT", 0, -10)
-        split:SetPoint("BOTTOMLEFT", view.stats[i], "BOTTOMLEFT", 0, 10)
-        split:SetColorTexture(1, 1, 1, 0.10)
-    end
-    local function PlaceStats(_, width)
-        if type(width) ~= "number" or width <= 0 then return end
-        local column = width / #view.stats
-        for i, stat in ipairs(view.stats) do
-            stat:ClearAllPoints()
-            stat:SetPoint("TOPLEFT", strip, "TOPLEFT", (i - 1) * column, 0)
-            stat:SetSize(column, STRIP_H)
-            stat.value:SetWidth(column - 16)
-        end
-    end
-    PlaceStats(strip, 868)
-    strip:SetScript("OnSizeChanged", PlaceStats)
+    view.stats = strip.stats
     view.stats[4]:EnableMouse(true)
     view.stats[4]:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
