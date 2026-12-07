@@ -5,9 +5,10 @@
 --   Known by: Annie, Bo +3           on "Pattern: ...", "Recipe: ..." and the like
 --
 -- Members who are online come first, in green; the rest are grey. Crafts.lua knows who
--- knows what, and it ties an item to a recipe by name (a recipe is named after what it
--- makes), so an item whose recipe is called something else gets no line. Nothing is
--- added in a fight, and the setting "Item tooltips" (or /gt tooltips) switches it off.
+-- knows what. A recipe that a guildmate's own addon reported is tied to the item it
+-- makes; one known only from Blizzard's site is tied by name (a recipe is named after
+-- what it makes), so there an item whose recipe is called something else gets no line.
+-- Nothing is added in a fight, and the setting "Item tooltips" (or /gt tooltips) switches it off.
 local ADDON, ns = ...
 
 local Tooltips = {}
@@ -35,10 +36,12 @@ local function Names(crafters)
 end
 
 -- The line for an item called `name`, or nil when no guildmate's recipe matches it.
-function Tooltips.LineFor(name)
+-- With the item's number, a recipe that a guildmate's own addon reported is found by
+-- what it makes, whatever it is called; the name covers the rest.
+function Tooltips.LineFor(name, itemId)
     if type(name) ~= "string" or name == "" then return nil end
     local Crafts = ns.Crafts
-    local crafters = Crafts.WhoKnows(name)
+    local crafters = (type(itemId) == "number" and Crafts.WhoMakes(itemId)) or Crafts.WhoKnows(name)
     local label = "Can craft"
     if not crafters then
         -- Smelting is the one craft named after the work, not the result: "Smelt Copper".
@@ -55,26 +58,33 @@ function Tooltips.LineFor(name)
     return MARK .. GOLD .. label .. ":|r " .. Names(crafters)
 end
 
--- The name of the item a tooltip shows. `data` is what newer clients hand over with it.
-local function ItemName(tooltip, data)
-    local name
+-- The name and number of the item a tooltip shows. `data` is what newer clients hand
+-- over with it.
+local function ItemOf(tooltip, data)
+    local name, link
     if tooltip.GetItem then
-        local ok, found = pcall(tooltip.GetItem, tooltip)
-        if ok then name = found end
+        local ok, found, itsLink = pcall(tooltip.GetItem, tooltip)
+        if ok then name, link = found, itsLink end
     elseif TooltipUtil and TooltipUtil.GetDisplayedItem then
-        local ok, found = pcall(TooltipUtil.GetDisplayedItem, tooltip)
-        if ok then name = found end
+        local ok, found, itsLink = pcall(TooltipUtil.GetDisplayedItem, tooltip)
+        if ok then name, link = found, itsLink end
     end
     if ns.IsSecret(name) then return nil end -- hidden from addons here: it can't even be compared
-    if name == nil and type(data) == "table" and not ns.IsSecret(data.id) and type(data.id) == "number" then
+    local id
+    if type(data) == "table" and not ns.IsSecret(data.id) and type(data.id) == "number" then
+        id = data.id
+    elseif not ns.IsSecret(link) and type(link) == "string" then
+        id = tonumber(link:match("item:(%d+)"))
+    end
+    if name == nil and id then
         local read = (C_Item and (C_Item.GetItemNameByID or C_Item.GetItemInfo)) or GetItemInfo
         if read then
-            local ok, found = pcall(read, data.id)
+            local ok, found = pcall(read, id)
             if ok then name = found end
         end
     end
     if ns.IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
-    return name
+    return name, id
 end
 
 local function OnItem(tooltip, data)
@@ -83,8 +93,8 @@ local function OnItem(tooltip, data)
     if done[tooltip] then return end -- a recipe's tooltip is filled in twice
     if InCombatLockdown and InCombatLockdown() then return end
     if not ns.db or not ns.GuildName() then return end
-    local name = ItemName(tooltip, data)
-    local line = name and Tooltips.LineFor(name)
+    local name, id = ItemOf(tooltip, data)
+    local line = name and Tooltips.LineFor(name, id)
     if not line then return end
     if resets[tooltip] then done[tooltip] = true end
     tooltip:AddLine(line, 1, 1, 1)

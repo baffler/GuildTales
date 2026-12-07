@@ -1021,6 +1021,8 @@ function Probe.Recipes()
         else
             parts[#parts + 1] = "GetRecipeInfo " .. (okInfo and "nothing" or tostring(info))
         end
+        -- The spellbook's answer, which matters most while no profession window has been open.
+        parts[#parts + 1] = "IsPlayerSpell " .. Answer(Ask("IsPlayerSpell", id))
         parts[#parts + 1] = "line " .. Answer(Ask("C_TradeSkillUI.GetTradeSkillLineForRecipe", id))
         local okLink, link = Ask("C_TradeSkillUI.GetRecipeItemLink", id)
         if okLink then parts[#parts + 1] = "item link " .. Fields(link[1]) end

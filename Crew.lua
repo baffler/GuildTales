@@ -238,6 +238,7 @@ local function BuildOwn()
         looks = ReadLooks(),
         stats = ns.Stats.Snapshot(),
         profs = ReadProfessions(),
+        recipes = ns.Recipes and ns.Recipes.Mine() or nil, -- as last read: see Recipes.lua
         seen = time(),
     }
 end
@@ -249,6 +250,12 @@ local function Signature(card)
     for slot = 1, NUM_SLOTS do parts[#parts + 1] = card.looks and card.looks[slot] or "" end
     parts[#parts + 1] = card.main or ""
     parts[#parts + 1] = table.concat(card.kin or {}, ",")
+    local lines = {}
+    for line in pairs(card.recipes or {}) do lines[#lines + 1] = line end
+    table.sort(lines)
+    for _, line in ipairs(lines) do
+        parts[#parts + 1] = line .. "=" .. table.concat(card.recipes[line].ids, ",")
+    end
     return table.concat(parts, "|")
 end
 
@@ -304,6 +311,9 @@ local function Broadcast(card)
         end
         Flush()
     end
+
+    -- Last, what this character can make.
+    if ns.Recipes then ns.Recipes.Broadcast() end
 end
 
 -- Re-reads this character and shares the card if anything changed (or `force`).
@@ -370,7 +380,9 @@ local function CardFor(sender)
     return card
 end
 
-Crew.CardFor = CardFor -- for Stats.lua, which files its numbers on the same card
+Crew.CardFor = CardFor -- for Stats.lua and Recipes.lua, which file what they hear on the same card
+Crew.Changed = Notify
+Crew.ShareSoon = ShareSoon -- (force): something on this character's card changed
 
 -- Drops a member's card (an officer removed everything from them).
 function Crew.Forget(name)

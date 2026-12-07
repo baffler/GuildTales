@@ -142,7 +142,7 @@ guild moves over together:
 4. The companion app's data is read under its old name (`FishTales_Data`) and its new one
    (`GuildTales_Data`), so the app can be updated whenever.
 
-New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 added `Moderation.lua` and `Icons.lua`; 0.5 adds `FeedUI.lua`; 0.6 adds `Members.lua`, `RosterUI.lua`, `ProfileUI.lua`, `MemberMenu.lua`, `Lookout.lua`, `Companion.lua` and `Relay.lua`, and drops `CrewUI.lua`; the crafting directory adds `Crafts.lua`, `CraftUI.lua` and `Tooltips.lua`) need a full game restart, not just
+New files (0.4 added `Stats.lua`, `TrophyUI.lua` and `SettingsUI.lua`, then `GuildTab.lua`; 0.4.1 added `Moderation.lua` and `Icons.lua`; 0.5 adds `FeedUI.lua`; 0.6 adds `Members.lua`, `RosterUI.lua`, `ProfileUI.lua`, `MemberMenu.lua`, `Lookout.lua`, `Companion.lua` and `Relay.lua`, and drops `CrewUI.lua`; the crafting directory adds `Crafts.lua`, `CraftUI.lua`, `Tooltips.lua` and `Recipes.lua`) need a full game restart, not just
 a `/reload`.
 
 ## Moderation (0.4.1)
@@ -195,6 +195,7 @@ tales and the crew online, and its **Open Guild Tales** button opens the full wi
 | `/gt mod block Name` / `unblock Name` | Officers: ignore a member's messages and hide their data, or stop |
 | `/gt mod log` | What officers have removed, and who did it |
 | `/gt clear` | Empty your copy of the feed (a sync won't bring those tales back) |
+| `/gt recipes` | Say which of your professions' recipes have been noted for the guild, and which windows are still to open |
 | `/gt probe` | Report which game features this client supports |
 | `/gt probe recipes` | Report what the game says about your character's recipes (for development) |
 | `/gt icons` | Browse and search the game's icons; hover for details, click to copy an icon's file number (for development) |
@@ -276,9 +277,19 @@ The **Crafting** page (built for 0.8) is the guild's professions in three column
 
 Skill comes from a member's own crew card or from the companion's sheet, whichever
 says more, so the ranking covers members without the addon once someone runs the app.
-Known recipes come from the companion's sheets only: the game can't read another
-character's recipes, and the addon doesn't share its own yet. Without the app's data
-the page still ranks members who have the addon, with no recipes.
+Known recipes come from two places, put together: the companion's sheets, and each
+member's own addon, which shares what its character knows along with the crew card. So
+the page fills in without anyone running the app, and a recipe learned today shows
+today.
+
+The game only lists a profession's recipes while that profession's window is open, so
+the addon reads a profession **the first time you open its window** on a character
+(chat says "Engineering: 86 recipes noted") and keeps the list. After that a recipe is
+added as you learn it, and each login checks the list against your spellbook. A
+character that has never opened its crafting windows with the addon is reminded once;
+`/gt recipes` shows what has been noted. Recipes go to guildmates who are online with
+Guild Tales when your card is shared; a member who was offline gets them the next time
+you are both on.
 
 A profession shown elsewhere leads here. On the roster, each profession icon on a
 member's row says the skill and where it puts them ("Place 3 of 25 in the guild"), and
@@ -288,11 +299,13 @@ profession rows in the profile window do the same.
 **Item tooltips** use the same data. Hover an item a guildmate can make and its tooltip
 gains a line, "Can craft: Annie, Bo +3"; on a recipe to learn ("Pattern: ...",
 "Formula: ...") the line is "Known by: ...". Members who are online come first, in
-green. The item is tied to a recipe by name, because Blizzard's site and the game number
-recipes differently: a recipe is nearly always named after what it makes, a bar finds
-its "Smelt" recipe, and an enchant shows only on its formula. An item whose recipe is
-named something else gets no line. Nothing is added during a fight. Settings (General,
-"Item tooltips") or `/gt tooltips` switches the lines off.
+green. A recipe that a guildmate's own addon reported is tied to the item it makes,
+whatever it is called. One known only from Blizzard's site is tied by name, because the
+site and the game number recipes differently: a recipe is nearly always named after
+what it makes, a bar finds its "Smelt" recipe, and an enchant shows only on its formula;
+there, an item whose recipe is named something else gets no line. Nothing is added
+during a fight. Settings (General, "Item tooltips") or `/gt tooltips` switches the lines
+off.
 
 When you log in (also in progress for 0.6), one toast sums up what changed in the guild
 since you last played: who levelled, joined, left, changed rank or came back after a
@@ -322,7 +335,8 @@ Drag the window by its title bar; Escape closes it.
 | `Crew.lua` | Crew cards: reads your character, shares the card, stores others'; your characters and your main |
 | `Companion.lua` | Reads and checks the companion app's data (the `GuildTales_Data` addon folder, or `FishTales_Data` from an app built before the rename) and keeps one sheet per member, its own or shared, with their known recipes, and the recipes' names |
 | `Relay.lua` | Passes those sheets between guildmates: who is trusted, what is offered, asked for and sent |
-| `Crafts.lua` | The crafting directory's data: each profession's members by skill, each recipe's crafters |
+| `Recipes.lua` | Your own character's recipes: read when a profession window opens, kept, checked at login, sent with the crew card; files what guildmates send |
+| `Crafts.lua` | The crafting directory's data: each profession's members by skill, each recipe's crafters, from the companion's sheets and members' own recipes together |
 | `CraftUI.lua` | The Crafting page: professions, who is highest in each, recipes and who can make them |
 | `Tooltips.lua` | The "Can craft" and "Known by" lines on item tooltips |
 | `RosterUI.lua` | The Roster page: the guild card, filters and the list of every member |

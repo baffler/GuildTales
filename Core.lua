@@ -206,6 +206,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.Comms.Start()
     ns.Trackers.Start()
     ns.Crew.Start()
+    ns.Recipes.Start()
     ns.Stats.Start()
     ns.Lookout.Start() -- before Members: after a /reload its very first read is already complete
     ns.Companion.Start() -- before Members too: it drops the sheet of a member that read finds gone
@@ -232,6 +233,7 @@ local function Help()
     ns.Print("  /gt toasts - turn popup toasts on or off")
     ns.Print("  /gt tooltips - turn \"Can craft\" on item tooltips on or off")
     ns.Print("  /gt away - show the \"While you were away\" summary again")
+    ns.Print("  /gt recipes - which of your professions' recipes have been noted for the guild")
     ns.Print("  /gt companion - what the companion app's data covers, if it is loaded")
     ns.Print("  /gt sync - ask the crew for the last week of tales")
     ns.Print("  /gt loot rare || epic - lowest loot quality to show")
@@ -286,6 +288,8 @@ SlashCmdList["GUILDTALES"] = function(input)
         else
             ns.Print("nothing to report from while you were away.")
         end
+    elseif cmd == "recipes" or cmd == "recipe" then
+        ns.Recipes.Print()
     elseif cmd == "companion" then
         ns.Companion.Print()
     elseif cmd == "scale" then

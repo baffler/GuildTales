@@ -15,6 +15,7 @@ Comms.lua
 Trackers.lua
 Crew.lua
 Stats.lua
+Recipes.lua
 Companion.lua
 Members.lua
 Moderation.lua
