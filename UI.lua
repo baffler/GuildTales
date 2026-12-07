@@ -181,6 +181,12 @@ function UI.Show()
     if frame:IsShown() then UI.Refresh() else frame:Show() end
 end
 
+-- Shows the window in front of the others (the profile window, say, which sent for it).
+function UI.Front()
+    UI.Show()
+    if frame.Raise then frame:Raise() end
+end
+
 function UI.Toggle()
     if not frame then Build() end
     if frame:IsShown() then frame:Hide() else frame:Show() end

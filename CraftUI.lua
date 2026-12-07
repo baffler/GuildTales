@@ -27,6 +27,7 @@ local GREEN, GREY = "|cff40e659", "|cff8c8c8c"
 local view
 local profList, rankList, recipeList
 local selected      -- a profession's key, or nil for all
+local focus         -- the key of a member whose line is marked: the one the page was opened for
 local search = ""
 
 local function Needle()
@@ -45,7 +46,7 @@ end
 
 local function Select(key)
     if key == selected then return end
-    selected = key
+    selected, focus = key, nil
     rankList.offset, recipeList.offset = 0, 0
     CraftUI.Refresh()
 end
@@ -218,7 +219,7 @@ end
 local function FillRankRow(row, item)
     row.item = item
     local entry, member = item.entry, item.entry.member
-    row.me:SetShown(member.isMe == true)
+    row.me:SetShown(member.isMe == true or (not item.overview and member.key == focus))
     row.place:SetShown(not item.overview)
     row.icon:SetShown(item.overview == true)
     -- The overview's line carries two names, so it gives up the bar for the room.
@@ -483,10 +484,49 @@ function CraftUI.Pick(name)
         end
         key = found
     end
-    selected = key
+    selected, focus = key, nil
     if rankList then rankList.offset, recipeList.offset = 0, 0 end
     CraftUI.Refresh()
     return key
+end
+
+-- Opens the window on one profession's ranking, from a profession shown elsewhere (the
+-- roster, a profile). With `memberName`, their line is marked and scrolled into view.
+function CraftUI.Open(profName, memberName)
+    ns.UI.Front()
+    ns.UI.SetView("crafting")
+    local key = CraftUI.Pick(profName)
+    local member = key and memberName and ns.Members.Get(memberName)
+    if not member then return key end
+    local _, _, index = ns.Crafts.Place(key, member.key)
+    if index then
+        focus = member.key
+        rankList.offset = math.max(0, index - 5) -- a few of the members above them stay in sight
+        CraftUI.Refresh()
+    end
+    return key
+end
+
+-- Where a member stands in a profession, in words, or nil when the directory doesn't
+-- list them under it.
+function CraftUI.PlaceText(profName, member)
+    local place, total = ns.Crafts.Place(profName:lower(), member.key)
+    if not place then return nil end
+    if total == 1 then return "The only one in the guild with it" end
+    if place == 1 then return "Highest of " .. total .. " in the guild" end
+    return "Place " .. place .. " of " .. total .. " in the guild"
+end
+
+-- The tooltip for a profession shown on a member's row or profile, which a click
+-- follows to the ranking: the skill, where that puts them, and what the click does.
+function CraftUI.ProfTip(owner, member, prof, anchor)
+    GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
+    GameTooltip:SetText(prof.name, 1, 1, 1)
+    GameTooltip:AddDoubleLine("|c" .. ns.ClassHex(member.class) .. member.name .. "|r", (prof.skill or 0) .. " / " .. (prof.max or 0), 1, 1, 1, 1, 0.82, 0)
+    local place = CraftUI.PlaceText(prof.name, member)
+    if place then GameTooltip:AddLine(place, 0.8, 0.8, 0.8) end
+    GameTooltip:AddLine("Click for the guild's " .. prof.name .. " ranking", 0.5, 0.5, 0.5)
+    GameTooltip:Show()
 end
 
 ns.Members.OnChange(function() CraftUI.Refresh() end)

@@ -317,9 +317,20 @@ local function FillGear(card)
     end
 end
 
+-- A profession's row is a button: a click opens the guild's ranking for it (CraftUI.lua).
 local function NewProfRow(index)
     local card = frame.profCard
-    local row = CreateFrame("Frame", nil, card)
+    local row = CreateFrame("Button", nil, card)
+    Skin.RowHighlight(row)
+    row:SetScript("OnClick", function(self)
+        if not self.member or not self.prof then return end
+        Skin.Sound()
+        ns.CraftUI.Open(self.prof.name, self.member.name)
+    end)
+    row:SetScript("OnEnter", function(self)
+        if self.member and self.prof then ns.CraftUI.ProfTip(self, self.member, self.prof, "ANCHOR_LEFT") end
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row:SetHeight(PROF_H)
     row:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -(34 + (index - 1) * PROF_H))
     row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -(34 + (index - 1) * PROF_H))
@@ -344,8 +355,9 @@ local function NewProfRow(index)
     return row
 end
 
--- Returns the card's height.
-local function FillProfs(card, hasCard)
+-- Returns the card's height. `member` is nil for someone who isn't on the roster, whose
+-- professions then lead nowhere.
+local function FillProfs(card, hasCard, member)
     local profs = card.profs or {}
     local shown = math.min(#profs, MAX_PROFS)
     for i = 1, shown do
@@ -355,6 +367,7 @@ local function FillProfs(card, hasCard)
             profRows[i] = row
         end
         local prof = profs[i]
+        row.member, row.prof = member, prof
         row.icon:SetTexture(prof.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         row.name:SetText(prof.name)
         row.value:SetText("|cffffd100" .. (prof.skill or 0) .. "|r / " .. (prof.max or 0))
@@ -495,7 +508,7 @@ function ProfileUI.Refresh()
 
     FillId(member, card, name)
     FillGear(card or NO_CARD)
-    local profHeight = FillProfs(card or NO_CARD, card ~= nil)
+    local profHeight = FillProfs(card or NO_CARD, card ~= nil, member)
     FillLately(name, SIDE_H - ID_H - 10 - profHeight - 10)
     Dress(card or NO_CARD, name, card ~= nil)
 end

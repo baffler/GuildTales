@@ -151,6 +151,19 @@ function Crafts.Profession(key)
     return key and Data().byKey[key] or nil
 end
 
+-- Where a member stands in a profession: their place (members level on skill share
+-- one) and how many members have it. nil when they don't, or nobody does.
+function Crafts.Place(key, memberKey)
+    local prof = key and Data().byKey[key]
+    if not prof then return nil end
+    local place, lastSkill
+    for i, entry in ipairs(prof.entries) do
+        if entry.skill ~= lastSkill then place, lastSkill = i, entry.skill end
+        if entry.member.key == memberKey then return place, #prof.entries, i end
+    end
+    return nil
+end
+
 -- Recipes, by name: every one the guild knows, or one profession's. `needle` (lower
 -- case) keeps those whose name contains it, or that a member whose name contains it
 -- knows, so typing a guildmate's name lists what they can make.

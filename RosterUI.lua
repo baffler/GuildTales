@@ -249,6 +249,20 @@ local function RowClick(row, button)
     end
 end
 
+-- A profession's icon on a row (its parent).
+local function ProfEnter(button)
+    local member = button:GetParent().member
+    if member and button.prof then ns.CraftUI.ProfTip(button, member, button.prof) end
+end
+
+local function ProfClick(button, mouse)
+    local row = button:GetParent()
+    if not row.member or not button.prof then return end
+    if mouse == "RightButton" then return RowClick(row, mouse) end
+    Skin.Sound()
+    ns.CraftUI.Open(button.prof.name, row.member.name)
+end
+
 local function Cell(row, column, font)
     local text = row:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
     text:SetPoint("LEFT", row, "LEFT", column.x, 0)
@@ -288,12 +302,24 @@ local function NewRow(parent, index)
     branch:Hide()
     row.branch = branch
     row.profs = {}
+    -- Each profession's icon is a small button of its own: it says the skill, and a
+    -- click opens the guild's ranking for that profession (CraftUI.lua).
     for i = 1, PROF_ICONS do
-        local icon = row:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(16, 16)
-        icon:SetPoint("LEFT", row, "LEFT", COLUMNS[5].x + (i - 1) * 19, 0)
+        local button = CreateFrame("Button", nil, row)
+        button:SetSize(16, 16)
+        button:SetPoint("LEFT", row, "LEFT", COLUMNS[5].x + (i - 1) * 19, 0)
+        local icon = button:CreateTexture(nil, "ARTWORK")
+        icon:SetAllPoints()
         icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        row.profs[i] = icon
+        button.icon = icon
+        local glow = button:CreateTexture(nil, "HIGHLIGHT")
+        glow:SetAllPoints()
+        glow:SetColorTexture(1, 1, 1, 0.25)
+        button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        button:SetScript("OnClick", ProfClick)
+        button:SetScript("OnEnter", ProfEnter)
+        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row.profs[i] = button
     end
 
     row:SetScript("OnEnter", RowEnter)
@@ -336,10 +362,12 @@ local function FillRow(row, member)
     local profs = member.card and member.card.profs or nil
     for i = 1, PROF_ICONS do
         local prof = profs and profs[i]
-        row.profs[i]:SetShown(prof ~= nil)
+        local button = row.profs[i]
+        button.prof = prof
+        button:SetShown(prof ~= nil)
         if prof then
-            row.profs[i]:SetTexture(prof.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-            row.profs[i]:SetAlpha(member.online and 1 or 0.6)
+            button.icon:SetTexture(prof.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+            button:SetAlpha(member.online and 1 or 0.6)
         end
     end
 

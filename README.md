@@ -258,6 +258,11 @@ Known recipes come from the companion's sheets only: the game can't read another
 character's recipes, and the addon doesn't share its own yet. Without the app's data
 the page still ranks members who have the addon, with no recipes.
 
+A profession shown elsewhere leads here. On the roster, each profession icon on a
+member's row says the skill and where it puts them ("Place 3 of 25 in the guild"), and
+a click opens that profession's ranking with the member's line marked and in view. The
+profession rows in the profile window do the same.
+
 **Item tooltips** use the same data. Hover an item a guildmate can make and its tooltip
 gains a line, "Can craft: Annie, Bo +3"; on a recipe to learn ("Pattern: ...",
 "Formula: ...") the line is "Known by: ...". Members who are online come first, in
