@@ -254,6 +254,7 @@ local function Help()
         ns.Print("  /gt probe - check what this game client supports")
         ns.Print("  /gt probe models - try drawing other races and gear")
         ns.Print("  /gt probe recipes - what the game says about your recipes")
+        ns.Print("  /gt probe tabard - how the guild window draws the guild's emblem")
     end
     if ns.Icons then
         ns.Print("  /gt icons - browse and search the game's icons")
@@ -391,6 +392,8 @@ SlashCmdList["GUILDTALES"] = function(input)
         ns.Probe.Models()
     elseif cmd == "probe" and (rest == "recipes" or rest == "recipe") then
         ns.Probe.Recipes()
+    elseif cmd == "probe" and (rest == "tabard" or rest == "emblem") then
+        ns.Probe.Tabard()
     elseif cmd == "probe" then
         ns.Probe.Run()
     else

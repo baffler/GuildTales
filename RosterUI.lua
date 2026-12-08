@@ -15,6 +15,20 @@ local ROW_H = 24
 local HEADER_H = 84   -- the guild card
 local HEAD_H = 22     -- the column headings
 local CREST = 60
+-- The guild banner's artwork (the Guild & Communities list's shield), drawn in the same
+-- proportions as that list draws it (/gt probe tabard): the banner 52 by 51, the emblem
+-- 36.7 by 42 with its middle 5.5 above the banner's, the shield narrowing to a point.
+local BANNER_BACK = "communities-guildbanner-background"
+local BANNER_BORDER = "communities-guildbanner-border"
+local BANNER_WIDTH = 52 / 51     -- the banner's width against its height
+local BANNER_EMBLEM_W = 36.7 / 51 -- the emblem's width and height against the banner's height
+local BANNER_EMBLEM_H = 42 / 51
+local BANNER_LIFT = 5.5 / 51
+local function AtlasInfo(name)
+    if not (C_Texture and C_Texture.GetAtlasInfo) then return nil end
+    local ok, info = pcall(C_Texture.GetAtlasInfo, name)
+    return ok and type(info) == "table" and info or nil
+end
 local MAX_CLASSES = 10
 local MAX_LINKS = 4
 local PROF_ICONS = 5
@@ -386,7 +400,7 @@ end
 ---------------------------------------------------------------------------
 
 -- The guild's crest, drawn by the game's own function from the tabard's colours and
--- emblem. Returns false when this client can't, and the fishing icon stays instead.
+-- emblem. Returns false when this client can't, and the scroll icon stays instead.
 local function DrawCrest()
     local crest = view.crest
     local drawn = false
@@ -658,17 +672,34 @@ function RosterUI.Build(parent)
     local crest = CreateFrame("Frame", nil, header)
     crest:SetSize(CREST, CREST)
     crest:SetPoint("LEFT", header, "LEFT", 12, 0)
-    -- A coloured square with a rim, and the emblem on it. The game tints all three.
-    local rim = crest:CreateTexture(nil, "BACKGROUND")
-    rim:SetAllPoints()
-    rim:SetTexture("Interface\\Buttons\\WHITE8x8")
-    local back = crest:CreateTexture(nil, "BORDER")
-    back:SetPoint("TOPLEFT", crest, "TOPLEFT", 2, -2)
-    back:SetPoint("BOTTOMRIGHT", crest, "BOTTOMRIGHT", -2, 2)
-    back:SetTexture("Interface\\Buttons\\WHITE8x8")
-    local emblem = crest:CreateTexture(nil, "ARTWORK")
-    emblem:SetPoint("TOPLEFT", crest, "TOPLEFT", 4, -4)
-    emblem:SetPoint("BOTTOMRIGHT", crest, "BOTTOMRIGHT", -4, 4)
+    -- The guild's banner, as on the Guild & Communities list: a shield in the tabard's
+    -- colour with its border, and the emblem on it. The game tints all three. A client
+    -- without the banner's artwork gets a coloured square with a rim instead.
+    local rim, back, emblem
+    if AtlasInfo(BANNER_BACK) and AtlasInfo(BANNER_BORDER) then
+        back = crest:CreateTexture(nil, "BACKGROUND")
+        back:SetAtlas(BANNER_BACK)
+        back:SetSize(math.floor(CREST * BANNER_WIDTH + 0.5), CREST)
+        back:SetPoint("CENTER", crest, "CENTER", 0, 0)
+        emblem = crest:CreateTexture(nil, "ARTWORK")
+        emblem:SetSize(CREST * BANNER_EMBLEM_W, CREST * BANNER_EMBLEM_H)
+        emblem:SetPoint("CENTER", crest, "CENTER", 0, CREST * BANNER_LIFT)
+        rim = crest:CreateTexture(nil, "OVERLAY")
+        rim:SetAtlas(BANNER_BORDER)
+        rim:SetAllPoints(back)
+        crest.banner = true
+    else
+        rim = crest:CreateTexture(nil, "BACKGROUND")
+        rim:SetAllPoints()
+        rim:SetTexture("Interface\\Buttons\\WHITE8x8")
+        back = crest:CreateTexture(nil, "BORDER")
+        back:SetPoint("TOPLEFT", crest, "TOPLEFT", 2, -2)
+        back:SetPoint("BOTTOMRIGHT", crest, "BOTTOMRIGHT", -2, 2)
+        back:SetTexture("Interface\\Buttons\\WHITE8x8")
+        emblem = crest:CreateTexture(nil, "ARTWORK")
+        emblem:SetPoint("TOPLEFT", crest, "TOPLEFT", 4, -4)
+        emblem:SetPoint("BOTTOMRIGHT", crest, "BOTTOMRIGHT", -4, 4)
+    end
     local plain = Skin.Icon(crest, CREST)
     plain:SetPoint("CENTER", crest, "CENTER", 0, 0)
     plain:SetIcon(ns.ICON)

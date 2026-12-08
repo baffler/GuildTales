@@ -110,13 +110,90 @@ end
 -- Window
 ---------------------------------------------------------------------------
 
+-- The guild's emblem in a window's round portrait, drawn by the game from the guild's
+-- tabard as on the roster's guild card. The window's own icon stays underneath and
+-- shows whenever there is no emblem: not in a guild, or a client that can't draw one.
+local crests = {}
+-- The emblem's size against the portrait's, centred: its picture is mostly margin. This
+-- is a little larger than the guild window's own portrait (56 by 64 on a 62 portrait,
+-- /gt probe tabard), which was tried and liked less. The game narrows the width to the
+-- emblem's shape.
+Skin.PORTRAIT_EMBLEM = 1.1
+
+local function DrawCrest(crest)
+    local drawn = false
+    if SetLargeGuildTabardTextures and IsInGuild and IsInGuild() then
+        crest.emblem:SetTexture(nil) -- so an emblem from before can't pass for a new one
+        local ok = pcall(SetLargeGuildTabardTextures, "player", crest.emblem, crest.back, crest.rim)
+        drawn = ok and crest.emblem:GetTexture() ~= nil
+    end
+    crest.back:SetShown(drawn)
+    crest.emblem:SetShown(drawn)
+    crest.portrait:SetShown(not drawn)
+    crest.drawn = drawn
+end
+
+local function GuildPortrait(window)
+    local portrait = (window.GetPortrait and window:GetPortrait())
+        or (window.PortraitContainer and window.PortraitContainer.portrait) or window.portrait
+    if not (portrait and portrait.GetParent) then return end
+    local holder = portrait:GetParent() or window
+    local layer, sublevel = "ARTWORK", 0
+    if portrait.GetDrawLayer then layer, sublevel = portrait:GetDrawLayer() end
+    sublevel = sublevel or 0
+    local size = portrait:GetWidth()
+    if type(size) ~= "number" or size < 20 or size > 120 then size = 60 end
+
+    local crest = { portrait = portrait }
+    -- The tabard's colour as a disk, the emblem on it, both just above the portrait. The
+    -- disk is a little smaller than the portrait's texture, so its edge sits under the
+    -- window's gold rim instead of past it.
+    local inset = math.floor(size * 0.05 + 0.5)
+    local function Inside(region)
+        region:SetPoint("TOPLEFT", portrait, "TOPLEFT", inset, -inset)
+        region:SetPoint("BOTTOMRIGHT", portrait, "BOTTOMRIGHT", -inset, inset)
+    end
+    crest.back = holder:CreateTexture(nil, layer, nil, math.min(sublevel + 1, 7))
+    Inside(crest.back)
+    crest.back:SetTexture("Interface\\Buttons\\WHITE8x8")
+    -- The emblem's picture has a wide empty margin, so it is drawn larger than the disk
+    -- (as the guild window does) and cut to the same circle. Without a mask it is kept
+    -- inside the disk instead.
+    crest.emblem = holder:CreateTexture(nil, layer, nil, math.min(sublevel + 2, 7))
+    crest.emblem:SetPoint("CENTER", portrait, "CENTER", 0, 0)
+    crest.rim = holder:CreateTexture(nil, layer) -- the game wants one; the window's rim shows instead
+    crest.rim:Hide()
+    if holder.CreateMaskTexture and crest.back.AddMaskTexture then
+        local mask = holder:CreateMaskTexture()
+        Inside(mask)
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        crest.back:AddMaskTexture(mask)
+        crest.emblem:AddMaskTexture(mask)
+        crest.emblem:SetSize(size * Skin.PORTRAIT_EMBLEM, size * Skin.PORTRAIT_EMBLEM)
+    else
+        crest.emblem:SetSize(size * 0.8, size * 0.8)
+    end
+    crests[#crests + 1] = crest
+    window.crest = crest
+    window:HookScript("OnShow", function() DrawCrest(crest) end)
+    DrawCrest(crest)
+end
+
+-- Joining or leaving a guild, or the guild's details arriving after login.
+function Skin.RedrawCrests()
+    for _, crest in ipairs(crests) do DrawCrest(crest) end
+end
+ns.On("PLAYER_GUILD_UPDATE", Skin.RedrawCrests)
+
 -- The game's portrait frame: metal rim, round portrait, title bar, close button.
--- Drag it by the title bar; window.onMoved() runs after each move.
+-- Drag it by the title bar; window.onMoved() runs after each move. The portrait shows
+-- the guild's emblem, or `icon` without one.
 function Skin.Window(name, title, width, height, icon)
     local window = Skin.Make("Frame", name, UIParent, "PortraitFrameTemplate")
     if window then
         if window.SetTitle then window:SetTitle(title) end
         if window.SetPortraitToAsset then window:SetPortraitToAsset(icon) end
+        GuildPortrait(window)
         window.close = window.CloseButton
     else
         window = Skin.NewPanel("Frame", name, UIParent)

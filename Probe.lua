@@ -1129,3 +1129,97 @@ function Probe.Recipes()
     ns.Print("recipe probe done" .. (((fired.TRADE_SKILL_SHOW or 0) + (fired.CRAFT_SHOW or 0)) > 0 and " (a profession window has been open this session)" or " (no profession window opened yet this session)")
         .. ". /reload afterwards so the report is saved to disk.")
 end
+
+---------------------------------------------------------------------------
+-- /gt probe tabard: how the game's Guild & Communities window draws the guild's
+-- emblem (its portrait and the banner on its list), to match Guild Tales to it.
+---------------------------------------------------------------------------
+
+local function Region(add, label, region, anchor)
+    if type(region) ~= "table" or not region.GetObjectType then return end
+    local kind = region:GetObjectType()
+    local line = "  " .. label .. " (" .. kind .. ")"
+    if region.GetSize then
+        local w, h = region:GetSize()
+        line = line .. string.format(" %.1f x %.1f", tonumber(w) or 0, tonumber(h) or 0)
+    end
+    if region.IsShown then line = line .. (region:IsShown() and "" or " hidden") end
+    add(line)
+    if kind == "Texture" or kind == "MaskTexture" then
+        local atlas = region.GetAtlas and region:GetAtlas()
+        add("    atlas " .. Safe(atlas) .. "  file " .. Safe(region.GetTexture and region:GetTexture())
+            .. "  layer " .. Safe(region.GetDrawLayer and region:GetDrawLayer()))
+        if region.GetTexCoord then
+            local coords = { region:GetTexCoord() }
+            for i, v in ipairs(coords) do coords[i] = string.format("%.3f", tonumber(v) or 0) end
+            add("    texcoords " .. table.concat(coords, " "))
+        end
+        if region.GetVertexColor then
+            local r, g, b, a = region:GetVertexColor()
+            add(string.format("    colour %.2f %.2f %.2f %.2f", tonumber(r) or 0, tonumber(g) or 0, tonumber(b) or 0, tonumber(a) or 0))
+        end
+    end
+    if region.GetNumPoints then
+        for i = 1, region:GetNumPoints() do
+            local point, relativeTo, relativePoint, x, y = region:GetPoint(i)
+            local name = relativeTo and relativeTo.GetDebugName and relativeTo:GetDebugName() or "?"
+            if relativeTo == anchor then name = "its frame" end
+            add(string.format("    %s to %s %s %.1f %.1f", Safe(point), name, Safe(relativePoint), tonumber(x) or 0, tonumber(y) or 0))
+        end
+    end
+end
+
+-- Every table field of `frame` and its children whose name mentions the tabard, the
+-- emblem, the banner or the portrait, a few levels down.
+local function Walk(add, frame, path, depth, seen)
+    if depth > 6 or type(frame) ~= "table" or seen[frame] then return end
+    seen[frame] = true
+    for key, value in pairs(frame) do
+        if type(key) == "string" and type(value) == "table" and value.GetObjectType then
+            local lower = key:lower()
+            if lower:find("tabard") or lower:find("emblem") or lower:find("banner") or lower:find("portrait") then
+                Region(add, path .. "." .. key, value, frame)
+            end
+        end
+    end
+    if frame.GetChildren then
+        for _, child in ipairs({ frame:GetChildren() }) do
+            local name = child.GetDebugName and child:GetDebugName() or "?"
+            Walk(add, child, name, depth + 1, seen)
+        end
+    end
+end
+
+function Probe.Tabard()
+    local out = {}
+    local function add(line) out[#out + 1] = line end
+    add("GUILD EMBLEM PROBE")
+    add("in a guild: " .. Safe(IsInGuild and IsInGuild()) .. "   SetLargeGuildTabardTextures: " .. Safe(SetLargeGuildTabardTextures ~= nil)
+        .. "   SetSmallGuildTabardTextures: " .. Safe(SetSmallGuildTabardTextures ~= nil))
+    for _, atlas in ipairs({ "communities-guildbanner-background", "communities-guildbanner-border",
+        "guildfinder-card-guildbanner-background", "guildfinder-card-guildbanner-border" }) do
+        local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+        add("atlas " .. atlas .. ": " .. (info and string.format("%s x %s", Safe(info.width), Safe(info.height)) or "missing"))
+    end
+    add("")
+    add("THE GUILD & COMMUNITIES WINDOW (open it on the guild first)")
+    if CommunitiesFrame then
+        Walk(add, CommunitiesFrame, "CommunitiesFrame", 0, {})
+    else
+        add("  not loaded: open the guild window, then run this again")
+    end
+    add("")
+    add("GUILD TALES")
+    local frame = _G.GuildTalesFrame
+    if frame and frame.crest then
+        Region(add, "portrait", frame.crest.portrait, frame)
+        Region(add, "disk", frame.crest.back, frame)
+        Region(add, "emblem", frame.crest.emblem, frame)
+    else
+        add("  open the Guild Tales window first to include its portrait")
+    end
+    local text = table.concat(out, "\n")
+    Save("tabard", text)
+    ShowReport(text)
+    ns.Print("emblem probe done. /reload afterwards so the report is saved to disk.")
+end
