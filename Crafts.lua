@@ -18,6 +18,10 @@ local Crafts = {}
 ns.Crafts = Crafts
 
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+-- The secondary skills, which the page lists apart: by the game's number for them
+-- (the site's too), or by name where a card gave none.
+local SECONDARY = { [185] = true, [129] = true, [356] = true }
+local SECONDARY_NAMES = { cooking = true, ["first aid"] = true, fishing = true }
 
 local built -- { list = { profession, ... }, byKey = {}, byName = {}, byItem = {}, recipeCount =, crafterCount = }
 
@@ -247,7 +251,14 @@ local function Build()
         if has then data.crafterCount = data.crafterCount + 1 end
     end
 
-    table.sort(data.list, function(a, b) return a.name < b.name end)
+    -- The main professions by name, then the secondary skills by name.
+    for _, prof in ipairs(data.list) do
+        prof.secondary = (SECONDARY[prof.id] or SECONDARY_NAMES[prof.key]) == true
+    end
+    table.sort(data.list, function(a, b)
+        if a.secondary ~= b.secondary then return b.secondary end
+        return a.name < b.name
+    end)
     for _, prof in ipairs(data.list) do
         prof.icon = prof.icon or QUESTION
         table.sort(prof.entries, BySkill)
@@ -307,8 +318,9 @@ end
 -- Questions the page asks
 ---------------------------------------------------------------------------
 
--- Every profession someone in the guild has, by name:
---   { key =, name =, icon =, id =, recipeCount =,
+-- Every profession someone in the guild has, the main ones by name and then the
+-- secondary skills (Cooking, First Aid, Fishing) by name:
+--   { key =, name =, icon =, id =, recipeCount =, secondary = true or false,
 --     entries = { { member =, name =, skill =, max =, recipes = } ... highest skill first },
 --     recipes = { recipe, ... by name } }
 -- member is the record from Members.lua; recipes is how many of the profession's

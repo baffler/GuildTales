@@ -1,8 +1,11 @@
--- Item tooltips: one line saying which guildmates can make the item under the mouse,
--- or, on a recipe, which of them already know it.
+-- Item tooltips: a heading and, indented under it, which guildmates can make the item
+-- under the mouse, or, on a recipe, which of them already know it.
 --
---   Can craft: Annie, Bo +3          on something a guildmate can make
---   Known by: Annie, Bo +3           on "Pattern: ...", "Recipe: ..." and the like
+--   Can be crafted in guild by:     on something a guildmate can make
+--       Annie, Bo +3
+--   Known in guild by:              on "Pattern: ...", "Recipe: ..." and the like
+--       Annie, Bo +3
+-- "in guild" says the names are guildmates, not anyone who could make it.
 --
 -- Members who are online come first, in green; the rest are grey. Crafts.lua knows who
 -- knows what. A recipe that a guildmate's own addon reported is tied to the item it
@@ -19,6 +22,7 @@ ns.Tooltips = Tooltips
 
 local MAX_NAMES = 3 -- crafters named before "+2"
 local MARK = "|T" .. ns.ICON .. ":0|t "
+local INDENT = "    " -- the names sit under the heading's text, past its icon
 local GOLD, GREEN, GREY = "|cffffd100", "|cff40e659", "|cff8c8c8c"
 
 local hooked = false
@@ -39,14 +43,15 @@ local function Names(crafters)
     return text
 end
 
--- The line for an item called `name`, or nil when no guildmate's recipe matches it.
+-- The two lines for an item called `name`: the heading and the names under it,
+-- indented. nil when no guildmate's recipe matches it.
 -- With the item's number, a recipe that a guildmate's own addon reported is found by
 -- what it makes, whatever it is called; the name covers the rest.
 function Tooltips.LineFor(name, itemId)
     if type(name) ~= "string" or name == "" then return nil end
     local Crafts = ns.Crafts
     local crafters = (type(itemId) == "number" and Crafts.WhoMakes(itemId)) or Crafts.WhoKnows(name)
-    local label = "Can craft"
+    local label = "Can be crafted in guild by"
     if not crafters then
         -- Smelting is the one craft named after the work, not the result: "Smelt Copper".
         local metal = name:match("^(.+) Bar$")
@@ -56,10 +61,10 @@ function Tooltips.LineFor(name, itemId)
         -- A recipe to learn: "Pattern: Wicked Leather Gauntlets", "Formula: Enchant ...".
         local makes = name:match("^%a+: (.+)$")
         crafters = makes and Crafts.WhoKnows(makes)
-        label = "Known by"
+        label = "Known in guild by"
     end
     if not crafters or #crafters == 0 then return nil end
-    return MARK .. GOLD .. label .. ":|r " .. Names(crafters)
+    return MARK .. GOLD .. label .. ":|r", INDENT .. Names(crafters)
 end
 
 -- The name and number of the item a tooltip shows. `data` is what newer clients hand
@@ -121,10 +126,12 @@ local function OnItem(tooltip, data)
     if InCombatLockdown and InCombatLockdown() then return end
     if not ns.db or not ns.GuildName() then return end
     local name, id = ItemOf(tooltip, data)
-    local line = name and Tooltips.LineFor(name, id)
-    if not line then return end
+    local heading, names
+    if name then heading, names = Tooltips.LineFor(name, id) end
+    if not heading then return end
     if resets[tooltip] then done[tooltip] = true end
-    tooltip:AddLine(line, 1, 1, 1)
+    tooltip:AddLine(heading, 1, 1, 1)
+    tooltip:AddLine(names, 1, 1, 1)
 end
 
 local function Safely(tooltip, data)

@@ -188,7 +188,7 @@ tales and the crew online, and its **Open Guild Tales** button opens the full wi
 | `/gt` | Open or close the Daily Catch |
 | `/gt roster`, `/gt trophies`, `/gt settings` | Open that page (`/gt crew` still opens the roster) |
 | `/gt crafting` | Open the Crafting page; `/gt crafting fishing` opens it on one profession (the start of the name is enough) |
-| `/gt tooltips` | Turn the "Can craft" line on item tooltips on or off |
+| `/gt tooltips` | Turn the "Can be crafted in guild by" line on item tooltips on or off |
 | `/gt profile Name` | Open a guildmate's profile window (your own without a name) |
 | `/gt away` | Show the "While you were away" summary again after closing it |
 | `/gt companion` | Say whether the companion app's data was found, how many sheets are held and who shared them, and who may share |
@@ -318,8 +318,8 @@ a click opens that profession's ranking with the member's line marked and in vie
 profession rows in the profile window do the same.
 
 **Item tooltips** use the same data. Hover an item a guildmate can make and its tooltip
-gains a line, "Can craft: Annie, Bo +3"; on a recipe to learn ("Pattern: ...",
-"Formula: ...") the line is "Known by: ...". Members who are online come first, in
+gains "Can be crafted in guild by:" with the names indented on the line below ("Annie, Bo +3"); on a recipe to learn ("Pattern: ...",
+"Formula: ...") the heading is "Known in guild by:". Members who are online come first, in
 green. A recipe that a guildmate's own addon reported is tied to the item it makes,
 whatever it is called. One known only from Blizzard's site is tied by name, because the
 site and the game number recipes differently: a recipe is nearly always named after
@@ -359,7 +359,7 @@ Drag the window by its title bar; Escape closes it.
 | `Recipes.lua` | Your own character's recipes: read when a profession window opens, kept, checked at login, sent with the crew card; files what guildmates send |
 | `Crafts.lua` | The crafting directory's data: each profession's members by skill, each recipe's crafters, from the companion's sheets and members' own recipes together |
 | `CraftUI.lua` | The Crafting page: professions, who is highest in each, recipes and who can make them |
-| `Tooltips.lua` | The "Can craft" and "Known by" lines on item tooltips |
+| `Tooltips.lua` | The "Can be crafted in guild by" and "Known in guild by" lines on item tooltips |
 | `RosterUI.lua` | The Roster page: the guild card, filters and the list of every member |
 | `ProfileUI.lua` | The profile window: a member's gear, 3D model, professions, trophies and latest tales |
 | `MemberMenu.lua` | The right-click menu for a member, the copy box, and the entries added to the game's own menus |

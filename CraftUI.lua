@@ -1,6 +1,7 @@
 -- The Crafting page: the guild's professions.
 --
--- Three columns. On the left every profession someone has; pick one and the middle
+-- Three columns. On the left every profession someone has, the secondary ones
+-- (Cooking, First Aid, Fishing) under a "Secondary" heading; pick one and the middle
 -- column ranks its members by skill, highest first, while the right one lists the
 -- recipes the guild knows in it and who can make each. With "All professions" picked
 -- the middle column shows who is highest in each. The search box finds a recipe by its
@@ -82,11 +83,13 @@ local function NewProfRow(parent)
     row.name = name
 
     row:SetScript("OnClick", function(self)
+        if not self.item or self.item.header then return end
         Skin.Sound()
-        Select(self.item and self.item.prof and self.item.prof.key or nil)
+        Select(self.item.prof and self.item.prof.key or nil)
     end)
     row:SetScript("OnEnter", function(self)
-        local prof = self.item and self.item.prof
+        if not self.item or self.item.header then return end
+        local prof = self.item.prof
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if not prof then
             GameTooltip:SetText("All professions", 1, 1, 1)
@@ -108,6 +111,18 @@ end
 
 local function FillProfRow(row, item)
     row.item = item
+    -- A heading over the secondary skills: gold text from the row's left edge, not a button.
+    row:EnableMouse(not item.header)
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row, "LEFT", item.header and 6 or 30, 0)
+    row.name:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
+    if item.header then
+        row.on:Hide()
+        row.icon:Hide()
+        row.name:SetText("|cffffd100" .. item.header .. "|r")
+        row.count:SetText("")
+        return
+    end
     local prof = item.prof
     row.on:SetShown((prof and prof.key or nil) == selected)
     if prof then
@@ -475,8 +490,17 @@ function CraftUI.Refresh()
     if selected and not Crafts.Profession(selected) then selected = nil end
 
     local profs = Crafts.Professions()
-    local profItems = { {} } -- the first row is "All professions"
-    for _, prof in ipairs(profs) do profItems[#profItems + 1] = { prof = prof } end
+    -- "All professions", the main ones, then a heading and the secondary skills (the
+    -- list comes in that order).
+    local profItems = { {} }
+    local headed = false
+    for _, prof in ipairs(profs) do
+        if prof.secondary and not headed then
+            profItems[#profItems + 1] = { header = "Secondary" }
+            headed = true
+        end
+        profItems[#profItems + 1] = { prof = prof }
+    end
     profList:SetItems(profItems)
 
     -- The middle column: one profession's members by skill, or the highest of each.
