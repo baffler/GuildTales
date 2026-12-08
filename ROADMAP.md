@@ -73,7 +73,10 @@ Built and run against a mock of the game (every page built, filters, sorting, me
   GT addon: https://...
   ```
   Web addresses in the message of the day are picked up as a fallback. Each link is a button that opens a box to copy the address from (the game can't open a browser).
-- [ ] **An Edit button for the links**, for members who may edit the guild info: it rewrites only the `GT` link lines and leaves the rest of the text alone. Not built yet; until then an officer types the lines into the guild info by hand.
+- [ ] **An Edit button for the links**, for members who may edit the guild info: it rewrites only the `GT` link lines and leaves the rest of the text alone. Not built yet; until then an officer types the lines into the guild info by hand. The same editor could set the guild's names (below).
+- [x] **The guild's own names:** `GT feed:` names the feed's page (default **Guild News**) and `GT cheer:` its cheer button (default **Grats!**), for every member, from the guild info. The tab, the heading, the guild window's tab, the minimap and help text, toasts and chat lines all follow; counts and trophies say "cheers". Names are cleaned of colours and codes and kept short (24 and 20 bytes, never cut through a letter). Settings has a Guild tab showing the names in use and how to set them. Passes the mock, not yet seen in game.
+  - [ ] In game: add the two lines to the guild info and check the tab resizes for a long name, and the cheer button for a long cheer.
+  - [ ] Other fishing words stay for now: "Crew online", "top angler this week" and the Master Angler board.
 - [x] **Who has the addon:** the version from each hello is saved, so the roster shows it for members who are offline too. No separate tab: a column, a filter and the count in the header.
 
 Still to check in the game (the mock can't show any of these):

@@ -44,7 +44,7 @@ local function Tooltip(self)
     if unread > 0 then
         GameTooltip:AddLine(unread .. " new " .. (unread == 1 and "tale" or "tales"), 1, 0.82, 0)
     end
-    GameTooltip:AddLine("Click to open the Daily Catch", 1, 1, 1)
+    GameTooltip:AddLine("Click to open " .. ns.Members.FeedName(), 1, 1, 1)
     if OnMinimap() then GameTooltip:AddLine("Drag to move this button", 0.6, 0.6, 0.6) end
     GameTooltip:Show()
 end

@@ -15,17 +15,41 @@ local COG = "Interface\\Buttons\\UI-OptionsButton"
 
 -- The pages with a tab along the bottom, in order. Settings has no tab: the cog in
 -- the header opens it.
+-- The feed's is the guild's own name for it (Members.FeedName), filled in when built.
 local TABS = {
-    { key = "feed", label = "Daily Catch" },
+    { key = "feed", label = "" },
     { key = "roster", label = "Roster" },
     { key = "crafting", label = "Crafting" },
     { key = "trophies", label = "Trophies" },
 }
-local TITLES = { feed = "Daily Catch", roster = "Roster", crafting = "Crafting", trophies = "Trophies", settings = "Settings" }
+local TITLES = { roster = "Roster", crafting = "Crafting", trophies = "Trophies", settings = "Settings" }
 
 local frame
 local currentView = "feed"
 local lastPage = "feed" -- the page the cog goes back to
+local shownFeed, shownCheer -- the guild's names as the window last showed them
+
+local function Title(view)
+    if view == "feed" then return (ns.Members.FeedName()) end
+    return TITLES[view] or ""
+end
+
+-- Puts the guild's names on the feed's tab and heading, and redraws the feed when its
+-- cheer changed. Cheap when nothing did, so it can follow every roster read.
+local function ApplyNames()
+    if not frame then return end
+    local feed, cheer = (ns.Members.FeedName()), (ns.Members.CheerText())
+    if feed ~= shownFeed then
+        shownFeed = feed
+        frame.tabs:SetLabel("feed", feed)
+        if currentView == "feed" then frame.heading:SetText(feed) end
+    end
+    if cheer ~= shownCheer then
+        local first = shownCheer == nil
+        shownCheer = cheer
+        if not first then ns.FeedUI.Refresh() end
+    end
+end
 
 ---------------------------------------------------------------------------
 -- Refresh
@@ -34,7 +58,8 @@ local lastPage = "feed" -- the page the cog goes back to
 function UI.Refresh()
     if not frame or not frame:IsShown() then return end
 
-    frame.heading:SetText(TITLES[currentView] or "")
+    ApplyNames()
+    frame.heading:SetText(Title(currentView))
     local guild = ns.GuildName()
     frame.guild:SetText(guild or "No guild")
 
@@ -135,6 +160,7 @@ local function Build()
     }
 
     frame.tabs = Skin.BottomTabs(frame, TABS, function(key) UI.SetView(key) end)
+    ApplyNames()
 
     frame:SetScript("OnShow", function() UI.SetView(currentView) end)
 end
@@ -195,3 +221,5 @@ end
 ns.Comms.OnPeersChanged(function() UI.Refresh() end)
 ns.On("PLAYER_GUILD_UPDATE", function() UI.Refresh() end)
 ns.On("GUILD_ROSTER_UPDATE", function() UI.Refresh() end)
+-- The guild info may have renamed the feed or its cheer.
+ns.Members.OnChange(ApplyNames)

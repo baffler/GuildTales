@@ -240,7 +240,7 @@ function GuildTab.Refresh()
     panel.list:SetItems(visible)
 
     local crew = #ns.Comms.Peers()
-    panel.subtitle:SetText("The Daily Catch  -  crew online with Guild Tales: " .. (crew + 1))
+    panel.subtitle:SetText(ns.Members.FeedName() .. "  -  crew online with Guild Tales: " .. (crew + 1))
 end
 
 ---------------------------------------------------------------------------
@@ -288,7 +288,7 @@ local function BuildTab(cf)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Guild Tales", 1, 1, 1)
-        GameTooltip:AddLine("The guild's Daily Catch", 1, 1, 1)
+        GameTooltip:AddLine((ns.Members.FeedName()), 1, 1, 1)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)

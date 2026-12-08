@@ -2,7 +2,9 @@
 
 A guild addon for **Pagle Fishing Co** on World of Warcraft: Forever.
 
-Guild Tales keeps the **Daily Catch**: a shared feed of what guildmates are up to.
+Guild Tales keeps a shared feed of what guildmates are up to, called **Guild News**
+unless the guild names it something else (Pagle Fishing Co calls it the Daily Catch;
+see "The guild's own names" below).
 Each member's addon notices their own moments and tells the rest of the guild over
 the guild's hidden addon channel. There is no server or website.
 
@@ -58,8 +60,8 @@ On a client that lacks one of the game's pieces, a plain stand-in is used instea
 | --- | --- |
 | Master Angler | Fish caught |
 | Storyteller | Tales told |
-| Crowd Favourite | Nice catches received |
-| Good Sport | Nice catches given |
+| Crowd Favourite | Cheers received |
+| Good Sport | Cheers given |
 | Treasure Hunter | Rare or better items landed |
 | Living Legend | Legacy points earned |
 | Deckhand | Quests completed |
@@ -102,8 +104,8 @@ It stays real after they move off, until their card changes.
   alone reach the rest of the guild the next time they are online with others.
 - **Toasts.** A guildmate's tale pops up near the top of the screen for a few
   seconds. Click it to open the window.
-- **Nice catch!** A button on every guildmate's tale. They get a toast and a chat
-  line, and everyone sees the count on the tale.
+- **Grats!** (or the guild's own cheer) A button on every guildmate's tale. They get a
+  toast and a chat line, and everyone sees the count of cheers on the tale.
 
 Catch-up needs at least one other member online with 0.2 or newer. Members still on
 0.1 keep sharing and seeing live tales, but can't answer catch-up or see cheers.
@@ -185,7 +187,7 @@ tales and the crew online, and its **Open Guild Tales** button opens the full wi
 
 | Command | What it does |
 | --- | --- |
-| `/gt` | Open or close the Daily Catch |
+| `/gt` | Open or close the feed (Guild News, or the guild's own name for it) |
 | `/gt roster`, `/gt trophies`, `/gt settings` | Open that page (`/gt crew` still opens the roster) |
 | `/gt crafting` | Open the Crafting page; `/gt crafting fishing` opens it on one profession (the start of the name is enough) |
 | `/gt tooltips` | Turn the "Can be crafted in guild by" line on item tooltips on or off |
@@ -237,6 +239,20 @@ GT addon: https://...
 
 A link button opens a small box to copy the address from, because the game can't open
 a web browser.
+
+### The guild's own names
+
+The feed's page and the cheer button on a guildmate's tale take the guild's own names,
+for every member, from two lines an officer adds to the guild info:
+
+```
+GT feed: Daily Catch
+GT cheer: Nice catch!
+```
+
+Without them the page is **Guild News** and the cheer **Grats!**. A name keeps to 24
+characters (the cheer to 20); colours and other codes are taken out. Settings, Guild
+shows the names in use. Counts and trophies say "cheers" whatever the guild's word is.
 
 The **Alts** button beside the filters lists each alt right under its main. Guild Tales
 learns who is whose alt in two ways. With the addon: pick **My main** in Settings (General,

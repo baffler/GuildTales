@@ -280,7 +280,7 @@ function Feed.Describe(tale)
     return "did something worth a tale"
 end
 
--- The thing itself, for "nice catch on ...": "[Arcanite Fishing Pole]", "level 31".
+-- The thing itself, for a cheer on it: "[Arcanite Fishing Pole]", "level 31".
 function Feed.Subject(tale)
     if tale.kind == "loot" then
         return Feed.ItemLink(tale)
@@ -294,6 +294,12 @@ function Feed.Subject(tale)
         return "the promotion"
     end
     return "that"
+end
+
+-- What a toast and the chat say when a guildmate cheers your tale, in the guild's own
+-- words: 'Ann says "Grats!" on level 31'.
+function Feed.CheerLine(name, tale)
+    return name .. " says \"" .. ns.Members.CheerText() .. "\" on " .. Feed.Subject(tale)
 end
 
 function Feed.Line(tale)
@@ -384,6 +390,6 @@ Feed.OnChange(function(tale, reason, quiet, name)
         if inChat then ns.Print(Feed.Line(tale)) end
     elseif reason == "cheer" then
         if not tale.own or name == ns.player.name then return end
-        ns.Print(name .. " says nice catch on " .. Feed.Subject(tale) .. "!")
+        ns.Print(Feed.CheerLine(name, tale))
     end
 end)

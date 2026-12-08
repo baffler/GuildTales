@@ -227,7 +227,7 @@ end)
 
 local function Help()
     ns.Print("version " .. ns.VERSION .. " - commands:")
-    ns.Print("  /gt - open or close the Daily Catch")
+    ns.Print("  /gt - open or close " .. ns.Members.FeedName())
     ns.Print("  /gt roster, /gt trophies, /gt settings - open that page")
     ns.Print("  /gt crafting - who has which profession and recipe (/gt crafting fishing opens one)")
     ns.Print("  /gt profile Name - open a member's profile (your own if you leave the name out)")

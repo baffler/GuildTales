@@ -27,8 +27,8 @@ local COUNTED = {
 Stats.BOARDS = {
     { key = "fish", title = "Master Angler", label = "Fish caught", icon = "Interface\\Icons\\Trade_Fishing" },
     { key = "tales", title = "Storyteller", label = "Tales told", icon = "Interface\\Icons\\INV_Misc_Book_09" },
-    { key = "cheersIn", title = "Crowd Favourite", label = "Nice catches received", icon = "Interface\\Icons\\INV_Misc_Horn_01" },
-    { key = "cheersOut", title = "Good Sport", label = "Nice catches given", icon = "Interface\\Icons\\INV_Letter_15" },
+    { key = "cheersIn", title = "Crowd Favourite", label = "Cheers received", icon = "Interface\\Icons\\INV_Misc_Horn_01" },
+    { key = "cheersOut", title = "Good Sport", label = "Cheers given", icon = "Interface\\Icons\\INV_Letter_15" },
     { key = "loot", title = "Treasure Hunter", label = "Rare or better items landed", icon = "Interface\\Icons\\INV_Misc_Bag_10" },
     { key = "legacy", title = "Living Legend", label = "Legacy points earned", icon = "Interface\\Icons\\INV_Crown_01" },
     { key = "quests", title = "Deckhand", label = "Quests completed", icon = "Interface\\Icons\\INV_Misc_Map_01" },

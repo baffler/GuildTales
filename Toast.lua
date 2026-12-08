@@ -101,6 +101,6 @@ ns.Feed.OnChange(function(tale, reason, quiet, name)
         if ns.Feed.Alerts(tale) then Toast.Show(ns.Feed.Icon(tale), ns.Feed.Line(tale)) end
     elseif reason == "cheer" then
         if not tale.own or name == ns.player.name then return end
-        Toast.Show(ns.Feed.Icon(tale), name .. " says nice catch on " .. ns.Feed.Subject(tale) .. "!")
+        Toast.Show(ns.Feed.Icon(tale), ns.Feed.CheerLine(name, tale))
     end
 end)

@@ -212,7 +212,7 @@ local function Announce()
         ns.UI.Show()
         ns.UI.SetView("feed")
     end)
-    if ns.settings.chat then ns.Print(text .. ". The Daily Catch (/gt) has the list.") end
+    if ns.settings.chat then ns.Print(text .. ". " .. ns.Members.FeedName() .. " (/gt) has the list.") end
 end
 
 ---------------------------------------------------------------------------

@@ -66,7 +66,7 @@ local function RowEnter(row)
     end
     GameTooltip:AddLine(date("%A %H:%M", tale.t or 0), 0.6, 0.6, 0.6)
     if type(tale.cheers) == "table" and #tale.cheers > 0 then
-        GameTooltip:AddLine("Nice catch from " .. table.concat(tale.cheers, ", "), 0.31, 0.76, 0.97, true)
+        GameTooltip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(tale.cheers, ", "), 0.31, 0.76, 0.97, true)
     end
     if tale.test then GameTooltip:AddLine("A test tale: it goes away at your next reload.", 0.5, 0.5, 0.5, true) end
     if tale.seen then GameTooltip:AddLine("Seen on the guild roster", 0.5, 0.5, 0.5) end
@@ -155,8 +155,8 @@ local function NewRow(parent, index)
     icon:SetPoint("LEFT", row, "LEFT", 6, 0)
     row.icon = icon
 
-    -- "Nice catch!" on other people's tales.
-    local cheer = Skin.NewChip(row, "Nice catch!", function()
+    -- The guild's cheer ("Grats!" unless it set its own) on other people's tales.
+    local cheer = Skin.NewChip(row, (ns.Members.CheerText()), function()
         if row.tale then ns.Comms.Cheer(row.tale) end
     end)
     cheer:SetPoint("RIGHT", row, "RIGHT", -8, 0)
@@ -200,7 +200,7 @@ local function FillRow(row, tale, clock)
     if tale.test then when = when .. "  -  test" end
     local cheers = type(tale.cheers) == "table" and #tale.cheers or 0
     if cheers > 0 then
-        when = when .. "  -  " .. cheers .. (cheers == 1 and " nice catch" or " nice catches")
+        when = when .. "  -  " .. cheers .. (cheers == 1 and " cheer" or " cheers")
     end
     row.when:SetText(when)
 
@@ -209,7 +209,7 @@ local function FillRow(row, tale, clock)
         row.line:SetPoint("RIGHT", row, "RIGHT", -8, 0)
     else
         local done = ns.Feed.HasCheered(tale, ns.player.name)
-        row.cheer:SetLabel(done and "Cheered" or "Nice catch!")
+        row.cheer:SetLabel(done and "Cheered" or (ns.Members.CheerText()))
         row.cheer:SetMuted(done)
         row.cheer:Show()
         row.line:SetPoint("RIGHT", row.cheer, "LEFT", -8, 0)
@@ -509,7 +509,7 @@ function FeedUI.Build(parent)
     count:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
     view.count = count
 
-    local strip = Skin.StatStrip(view, { "tales today", "crew online", "nice catches this week", "top angler this week" })
+    local strip = Skin.StatStrip(view, { "tales today", "crew online", "cheers this week", "top angler this week" })
     strip:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -8)
     strip:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -8)
     view.strip = strip

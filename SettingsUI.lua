@@ -1,4 +1,5 @@
--- The Settings page (the cog in the window's header). Its tabs are General and Alerts;
+-- The Settings page (the cog in the window's header). Its tabs are General, Alerts and
+-- Guild (what the guild set for everyone, shown but not changed here);
 -- each is a column of cards, a card being a group of settings with the control on the
 -- right of its row.
 local ADDON, ns = ...
@@ -21,6 +22,7 @@ local LOOT = {
 local PAGES = {
     { key = "general", label = "General" },
     { key = "alerts", label = "Alerts" },
+    { key = "guild", label = "Guild" },
 }
 
 local LEVELS = {
@@ -173,6 +175,19 @@ local function AddToggle(card, title, hint, key)
     end
 end
 
+-- One of the guild's names, read from the guild info (Members.lua's `getter`), on the
+-- right of its row: gold when the guild chose it, grey with "(default)" when it didn't.
+local function AddGuildName(card, title, hint, getter)
+    local row = NewRow(card, title, hint)
+    local value = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    value:SetJustifyH("RIGHT")
+    refreshers[#refreshers + 1] = function()
+        local name, chosen = ns.Members[getter]()
+        value:SetText(chosen and name or ("|cffa0a0a0" .. name .. "  (default)|r"))
+    end
+end
+
 ---------------------------------------------------------------------------
 -- Build
 ---------------------------------------------------------------------------
@@ -230,8 +245,8 @@ function SettingsUI.Build(parent)
     local login = NewGroup(alertsPage, alerts, "At login", 1)
     AddToggle(login, "While you were away", "Sum up who levelled, joined, left or changed rank since you last played", "awaySummary")
 
-    local feed = NewGroup(general, button, "Daily Catch", 1)
-    local row = NewRow(feed, "Loot in the feed", "The lowest item quality the Daily Catch shows")
+    local feed = NewGroup(general, button, "Feed", 1)
+    local row = NewRow(feed, "Loot in the feed", "The lowest item quality the feed shows")
     local loot = Skin.Segmented(row, LOOT, function(quality)
         ns.settings.minLoot = quality
         Apply()
@@ -281,7 +296,16 @@ function SettingsUI.Build(parent)
         main:SetWidth(190)
     end
 
+    -- Guild: what the guild has set for everyone, through lines in the guild info.
+    -- Shown here, not set here: only ranks that may edit the guild info can change it.
+    local guildPage = NewPage("guild")
+    local names = NewGroup(guildPage, nil, "Names", 2)
+    AddGuildName(names, "Feed", "The page of tales. Set with a line in the guild info:  GT feed: Your Name", "FeedName")
+    AddGuildName(names, "Cheer", "The button on a guildmate's tale. Guild info line:  GT cheer: Your Cheer!", "CheerText")
+
     ShowPage("general")
     view:SetScript("OnShow", SettingsUI.Refresh)
     return view
 end
+-- The guild info may have renamed the feed or its cheer: the Guild tab follows.
+ns.Members.OnChange(function() SettingsUI.Refresh() end)

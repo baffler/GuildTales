@@ -212,6 +212,20 @@ function Skin.BottomTabs(window, tabs, onPick)
         previous = button
     end
 
+    -- Renames a tab (the feed's, which each guild names itself).
+    function bar:SetLabel(key, label)
+        for _, button in ipairs(self.buttons) do
+            if button.key == key then
+                if button.native then
+                    button:SetText(label)
+                    if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, button, 0) end
+                else
+                    button:SetLabel(label)
+                end
+            end
+        end
+    end
+
     function bar:Select(key)
         for _, button in ipairs(self.buttons) do
             local on = button.key == key

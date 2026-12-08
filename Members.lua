@@ -30,6 +30,10 @@ local READ_DELAY = 0.5      -- roster events come in bursts; read once they sett
 local GONE_SECONDS = 60     -- a member missing from two full reads this far apart has left
 local BACK_SECONDS = 30 * 86400 -- online again after this long away is worth a mention
 local MAX_LINK = 120
+-- The guild's own names ("GT feed:", "GT cheer:" in the guild info), and what a guild
+-- that hasn't set them sees.
+local MAX_FEED, MAX_CHEER = 24, 20
+local DEFAULT_FEED, DEFAULT_CHEER = "Guild News", "Grats!"
 local LINK_KEYS = { discord = true, softres = true, addon = true }
 
 local rows = {}             -- [key] = the live roster row for a member
@@ -82,6 +86,26 @@ local function Names(into, list)
     end
 end
 
+-- A name from the guild info, safe to show: no escape codes or control characters,
+-- spaces squeezed, and no longer than `most` bytes (without cutting a letter in half).
+-- nil when nothing is left.
+local function PlainName(text, most)
+    -- Colours, textures and links go whole, then any "|" left over.
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|H.-|h(.-)|h", "%1")
+    text = text:gsub("[|%c]", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
+    if #text > most then
+        text = text:sub(1, most)
+        -- A letter of several bytes cut short at the end goes whole.
+        local lead = text:match("()[\192-\255][\128-\191]*$")
+        if lead then
+            local need = text:byte(lead) >= 240 and 4 or text:byte(lead) >= 224 and 3 or 2
+            if #text - lead + 1 < need then text = text:sub(1, lead - 1) end
+        end
+        text = text:match("^(.-)%s*$")
+    end
+    return text ~= "" and text or nil
+end
+
 -- Lines such as "GT officers: 3" or "GT discord: https://...". Only ranks the guild
 -- trusts can edit the info text, and everyone can read it with no officer online.
 local function ReadInfoText()
@@ -101,6 +125,10 @@ local function ReadInfoText()
             -- How many ranks may share companion data; 0 switches sharing off.
             local count = tonumber(value:match("^%d+"))
             if count and count >= 0 and count <= 10 then fresh.companion = count end
+        elseif word == "feed" or word == "cheer" then
+            -- The guild's own names for the feed's page and its cheer button.
+            local name = PlainName(value, word == "feed" and MAX_FEED or MAX_CHEER)
+            if name then fresh[word] = name end
         elseif word == "block" then
             Names(fresh.blocks, value)
         elseif word == "private" then
@@ -430,6 +458,17 @@ end
 -- { discord =, softres =, addon = }, each a web address or nil: the guild info's lines only.
 function Members.Links()
     return info.links
+end
+
+-- What the guild calls the feed's page ("GT feed:" in the guild info), and whether
+-- that is the guild's own choice or the default.
+function Members.FeedName()
+    return info.feed or DEFAULT_FEED, info.feed ~= nil
+end
+
+-- The guild's cheer, the button on a guildmate's tale ("GT cheer:"), the same way.
+function Members.CheerText()
+    return info.cheer or DEFAULT_CHEER, info.cheer ~= nil
 end
 
 -- The guild's message of the day, as plain text ("" when there is none).
