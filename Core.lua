@@ -1,7 +1,7 @@
 -- Guild Tales: shared setup. Everything else hangs off `ns`.
 local ADDON, ns = ...
 
-ns.VERSION = "0.6.0"
+ns.VERSION = "0.7.0"
 ns.PREFIX = "GuildTales" -- addon-message prefix (16 characters at most)
 -- The addon's own icon: windows, the minimap button, the guild window's tab, tooltip
 -- lines. GuildTales.toc names the same one for the game's addon list.
@@ -249,10 +249,15 @@ local function Help()
     ns.Print("  /gt test - show sample tales to try the window (/gt test off removes them)")
     ns.Print("  /gt test send - share a made-up tale with the guild, to test sync")
     ns.Print("  /gt remove tests - take test tales out of your feed")
-    ns.Print("  /gt probe - check what this game client supports")
-    ns.Print("  /gt probe models - try drawing other races and gear")
-    ns.Print("  /gt probe recipes - what the game says about your recipes")
-    ns.Print("  /gt icons - browse and search the game's icons")
+    -- The probes and the icon browser are left out of the release zip (package.ps1).
+    if ns.Probe then
+        ns.Print("  /gt probe - check what this game client supports")
+        ns.Print("  /gt probe models - try drawing other races and gear")
+        ns.Print("  /gt probe recipes - what the game says about your recipes")
+    end
+    if ns.Icons then
+        ns.Print("  /gt icons - browse and search the game's icons")
+    end
 end
 
 -- The commands for working on the addon (test tales, probes, the icon browser) only
@@ -270,6 +275,10 @@ SlashCmdList["GUILDTALES"] = function(input)
     if not ns.db then return end
     local cmd, rest = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if DEBUG_COMMANDS[cmd] and not ns.Debug() then cmd = "help" end -- as if it weren't there
+    if (cmd == "probe" and not ns.Probe) or (cmd == "icons" and not ns.Icons) then
+        ns.Print("/gt " .. cmd .. " isn't in this release. It comes with the addon's source on GitHub.")
+        return
+    end
     if cmd == "" then
         ns.UI.Toggle()
     elseif cmd == "roster" or cmd == "crew" or cmd == "trophies" or cmd == "settings" then

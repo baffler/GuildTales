@@ -139,8 +139,8 @@ catch-up can't bring them back.
 | `/gt mod block Name` / `unblock Name` | Officers: block or unblock a member |
 | `/gt mod log` | What officers have removed, and who did it |
 
-`/guildtales` works as well as `/gt`. Developer commands (sample tales, test messages,
-probes and an icon browser) are hidden until `/gt debug` turns them on.
+`/guildtales` works as well as `/gt`. Developer commands (sample tales and test messages)
+are hidden until `/gt debug` turns them on.
 
 ## What is shared
 
@@ -180,5 +180,7 @@ Released under the [MIT licence](LICENSE).
 `package.ps1` builds `dist\GuildTales-<version>.zip` from the last commit. The version in
 `GuildTales.toc` has to match `ns.VERSION` in `Core.lua`. While developing, link this
 folder into `Interface\AddOns\GuildTales` (a junction) so edits are live after a
-`/reload`; a new file needs a full game restart. [ROADMAP.md](ROADMAP.md) lists what is
+`/reload`; a new file needs a full game restart. The zip leaves out `Probe.lua` and
+`Icons.lua` (`/gt probe`, `/gt icons`), which are only for development.
+[ROADMAP.md](ROADMAP.md) lists what is
 planned.

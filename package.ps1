@@ -55,5 +55,39 @@ if (Test-Path $zip) { Remove-Item $zip -Confirm:$false }
 git -C $root archive --format=zip --prefix=GuildTales/ -o $zip $Ref
 if ($LASTEXITCODE -ne 0) { Fail "git archive failed." }
 
+# Developer-only files (export-ignore: Probe.lua, Icons.lua) aren't in the zip, so the
+# zip's TOC mustn't list them either, or the game reports them missing.
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Update)
+try {
+    $names = @{}
+    foreach ($entry in $archive.Entries) { $names[$entry.FullName] = $true }
+    $tocEntry = $archive.GetEntry("GuildTales/GuildTales.toc")
+    $reader = New-Object System.IO.StreamReader($tocEntry.Open())
+    $lines = $reader.ReadToEnd() -split "`r?`n"
+    $reader.Close()
+    $kept = @()
+    $dropped = @()
+    foreach ($line in $lines) {
+        $file = $line.Trim()
+        if ($file -ne "" -and -not $file.StartsWith("#") -and -not $names.ContainsKey("GuildTales/" + ($file -replace '\\', '/'))) {
+            $dropped += $file
+            continue
+        }
+        $kept += $line
+    }
+    if ($dropped.Count -gt 0) {
+        $tocEntry.Delete()
+        $tocEntry = $archive.CreateEntry("GuildTales/GuildTales.toc")
+        $writer = New-Object System.IO.StreamWriter($tocEntry.Open(), (New-Object System.Text.UTF8Encoding($false)))
+        $writer.Write($kept -join "`r`n")
+        $writer.Close()
+        Write-Host "package: left out of the zip and its TOC: $($dropped -join ', ')"
+    }
+} finally {
+    $archive.Dispose()
+}
+
 $size = [math]::Round((Get-Item $zip).Length / 1KB)
 Write-Host "package: $zip ($size KB), version $version from commit $commit."
