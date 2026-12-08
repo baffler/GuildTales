@@ -546,19 +546,16 @@ end
 --          saved data, so they agree once each character has logged in.)
 --   note   the guild note, for members without the addon
 local function GroupAlts(list)
-    local byKey, byFirst = {}, {}
+    local byKey, byFirst, sharing = {}, {}, {}
     for _, member in ipairs(list) do
         byKey[member.key] = member
         local first = member.key:match("^(%S+)")
         if first and first ~= member.key then
             -- A first name stands for a member only when nobody else has it.
             if byFirst[first] == nil then byFirst[first] = member else byFirst[first] = false end
+            sharing[first] = sharing[first] or {}
+            table.insert(sharing[first], member)
         end
-    end
-    local function Find(name)
-        local key = Key(name):match("^%s*(.-)%s*$")
-        if key == "" then return nil end
-        return byKey[key] or byFirst[key] or byKey[key:match("^(%S+)")] or byFirst[key:match("^(%S+)")] or nil
     end
 
     local target, from = {}, {}
@@ -567,6 +564,30 @@ local function GroupAlts(list)
     local mine = {}
     for _, c in ipairs(ns.Crew.MyCharacters()) do mine[Key(c.name)] = true end
     mine[Key(ns.player.name)] = true
+
+    -- A main by your own choice, or by its own crew card.
+    local function KnownMain(member)
+        if mine[member.key] then return myMain ~= nil and Key(myMain) == member.key end
+        return member.saidMain ~= nil and Key(member.saidMain) == member.key
+    end
+    -- The member a note names: by full name, else by a first name only they have. A
+    -- first name several members share ("Pookie alt" with Pookie Pal, Pookie Pebbles
+    -- and Pookie Pox in the guild) stands for the one of them who is a known main.
+    local function Find(name)
+        local key = Key(name):match("^%s*(.-)%s*$")
+        if key == "" then return nil end
+        local first = key:match("^(%S+)")
+        local found = byKey[key] or byFirst[key] or byKey[first] or byFirst[first]
+        if found then return found end
+        local main
+        for _, member in ipairs(sharing[first] or {}) do
+            if KnownMain(member) then
+                if main then return nil end -- two mains with that name: no telling which
+                main = member
+            end
+        end
+        return main
+    end
 
     for _, member in ipairs(list) do
         local key = member.key

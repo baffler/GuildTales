@@ -244,7 +244,7 @@ under Roster). Each click picks the next of your characters in this guild; a cha
 joins that list the first time it logs in with 0.6. Picking a main tells guildmates with
 Guild Tales which of the guild's characters are yours, and they see them grouped once the
 main has logged in too. Without the addon: a guild note such as `alt of Name`,
-`alt: Name` or `Name's alt`. A first name is enough when only one member has it.
+`alt: Name` or `Name's alt`. A first name is enough when only one member has it, or when only one of the members who share it is a known main (the one you picked in Settings, or one whose own card says so).
 
 If you run the Guild Tales Companion app (a separate Windows program, see the roadmap
 below), the roster and the profile window also show gear and professions for members
