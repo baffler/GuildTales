@@ -504,14 +504,14 @@ function Relay.Print(status)
     local whole, passedOn = ns.Crew.Held()
     if whole > 0 then
         local own = whole - passedOn
-        ns.Print("crew cards: " .. whole .. " held whole (" .. own .. " heard from " .. (own == 1 and "its member" or "their members") .. ", "
+        ns.Print("Guild Tales cards: " .. whole .. " held whole (" .. own .. " heard from " .. (own == 1 and "its member" or "their members") .. ", "
             .. passedOn .. " passed on by a guildmate)."
             .. (ns.Members.Ready() and Trusted(ns.player.name) and " Your rank passes them on to members who were offline when they were sent." or ""))
     end
     local queued = #out - outHead + 1
     if counts.sent > 0 or counts.kept > 0 or counts.cards > 0 or queued > 0 then
         ns.Print("this session: " .. counts.kept .. (counts.kept == 1 and " sheet" or " sheets") .. " received, "
-            .. (counts.cards > 0 and (counts.cards .. (counts.cards == 1 and " crew card, " or " crew cards, ")) or "") .. counts.sent
+            .. (counts.cards > 0 and (counts.cards .. (counts.cards == 1 and " card, " or " cards, ")) or "") .. counts.sent
             .. (counts.sent == 1 and " message" or " messages") .. " sent" .. (queued > 0 and (", " .. queued .. " waiting to go") or "") .. ".")
     end
 end

@@ -1,7 +1,10 @@
 ## Interface: 16001
 ## Title: Guild Tales
-## Notes: The guild's daily catch: a shared feed of loot, level-ups, profession milestones and Legacy points.
-## Author: Pagle Fishing Co
+## Notes: A shared guild feed of loot, level-ups and profession milestones, with a full roster, profiles, a crafting directory and trophies.
+## Author: Charmware
+## X-Website: https://charmware.dev
+## X-License: MIT
+## Category: Social
 ## Version: 0.6.0
 ## IconTexture: Interface\Icons\INV_Scroll_03
 ## SavedVariables: GuildTalesDB

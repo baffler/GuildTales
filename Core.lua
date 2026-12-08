@@ -238,26 +238,38 @@ local function Help()
     ns.Print("  /gt away - show the \"While you were away\" summary again")
     ns.Print("  /gt recipes - which of your professions' recipes have been noted for the guild")
     ns.Print("  /gt companion - what the companion app's data covers, if it is loaded")
-    ns.Print("  /gt sync - ask the crew for the last week of tales")
+    ns.Print("  /gt sync - ask guildmates with Guild Tales for the last week of tales")
     ns.Print("  /gt loot rare || epic - lowest loot quality to show")
     ns.Print("  /gt who - guildmates online with Guild Tales")
     ns.Print("  /gt minimap - show or hide the minimap button")
+    ns.Print("  /gt clear - empty your copy of the feed (sync won't bring it back)")
+    ns.Print("  /gt mod - moderation: officers, blocklist and officer commands")
+    if not ns.Debug() then return end
+    ns.Print("debug commands (/gt debug turns them off):")
     ns.Print("  /gt test - show sample tales to try the window (/gt test off removes them)")
     ns.Print("  /gt test send - share a made-up tale with the guild, to test sync")
     ns.Print("  /gt remove tests - take test tales out of your feed")
-    ns.Print("  /gt clear - empty your copy of the feed (sync won't bring it back)")
-    ns.Print("  /gt mod - moderation: officers, blocklist and officer commands")
     ns.Print("  /gt probe - check what this game client supports")
-    ns.Print("  /gt probe models - try drawing other races and gear (for development)")
-    ns.Print("  /gt probe recipes - what the game says about your recipes (for development)")
-    ns.Print("  /gt icons - browse and search the game's icons (for development)")
+    ns.Print("  /gt probe models - try drawing other races and gear")
+    ns.Print("  /gt probe recipes - what the game says about your recipes")
+    ns.Print("  /gt icons - browse and search the game's icons")
 end
+
+-- The commands for working on the addon (test tales, probes, the icon browser) only
+-- run, and only show in /gt help, once /gt debug has switched them on. The switch is
+-- account-wide and kept between sessions.
+function ns.Debug()
+    return ns.db ~= nil and ns.db.debug == true
+end
+
+local DEBUG_COMMANDS = { test = true, remove = true, probe = true, icons = true }
 
 SLASH_GUILDTALES1 = "/guildtales"
 SLASH_GUILDTALES2 = "/gt"
 SlashCmdList["GUILDTALES"] = function(input)
     if not ns.db then return end
     local cmd, rest = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if DEBUG_COMMANDS[cmd] and not ns.Debug() then cmd = "help" end -- as if it weren't there
     if cmd == "" then
         ns.UI.Toggle()
     elseif cmd == "roster" or cmd == "crew" or cmd == "trophies" or cmd == "settings" then
@@ -317,7 +329,7 @@ SlashCmdList["GUILDTALES"] = function(input)
         ns.SettingsUI.Refresh()
     elseif cmd == "sync" then
         if ns.Comms.CatchUp(true) then
-            ns.Print("asking the crew for the last week of tales...")
+            ns.Print("asking guildmates for the last week of tales...")
         else
             ns.Print("nobody else is online with Guild Tales 0.2 or newer to sync with.")
         end
@@ -361,6 +373,9 @@ SlashCmdList["GUILDTALES"] = function(input)
     elseif cmd == "mod" then
         -- Names keep their capitals, so take the words from the input as typed.
         ns.Mod.Command((input or ""):match("^%s*%S+%s*(.-)%s*$"))
+    elseif cmd == "debug" then
+        ns.db.debug = not ns.Debug() or nil
+        ns.Print("debug commands " .. (ns.Debug() and "on: /gt help lists them." or "off."))
     elseif cmd == "icons" then
         ns.Icons.Toggle()
     elseif cmd == "probe" and rest == "models" then

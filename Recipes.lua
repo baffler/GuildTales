@@ -418,7 +418,7 @@ function Recipes.Print()
             ns.Print(name .. ": not read yet. Open its window once.")
         end
     end
-    ns.Print("They go to guildmates with your crew card. A recipe you learn is added as you learn it.")
+    ns.Print("They go to guildmates with your Guild Tales card. A recipe you learn is added as you learn it.")
 end
 
 ---------------------------------------------------------------------------

@@ -122,7 +122,7 @@ function MemberMenu.Show(owner, name)
                 end)
             end
             root:CreateButton("Remove everything from them", function()
-                Confirm("Remove everything from " .. name .. " for the whole guild?\n\nTheir tales, crew card and trophy counts are dropped by everyone online.", "wipe " .. name)
+                Confirm("Remove everything from " .. name .. " for the whole guild?\n\nTheir tales, Guild Tales card and trophy counts are dropped by everyone online.", "wipe " .. name)
             end)
         end
     end)

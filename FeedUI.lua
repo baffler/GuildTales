@@ -104,7 +104,7 @@ local function AskRemove(tale)
     end
     if not StaticPopupDialogs.GUILDTALES_REMOVE_TALE then
         StaticPopupDialogs.GUILDTALES_REMOVE_TALE = {
-            text = "Remove this tale from your Daily Catch?\n\n%s\n\nIt won't come back when you sync. Guildmates keep their own copy.",
+            text = "Remove this tale from your feed?\n\n%s\n\nIt won't come back when you sync. Guildmates keep their own copy.",
             button1 = YES or "Yes",
             button2 = NO or "No",
             OnAccept = function(_, id) ns.Feed.Remove(id) end,
@@ -348,8 +348,8 @@ local function FillStats()
     stats[2].value:SetText(ns.GuildName() and (#ns.Comms.Peers() + 1) or 0)
     stats[3].value:SetText(cheers)
 
-    -- The Master Angler board, this week.
-    local top = ns.Stats.Board(ns.Stats.BOARDS[1], true)[1]
+    -- The Storyteller board, this week: who told the most tales.
+    local top = ns.Stats.Board(ns.Stats.BoardByKey("tales"), true)[1]
     if top then
         stats[4].value:SetText("|c" .. ns.ClassHex(top.class) .. top.name .. "|r")
     else
@@ -509,7 +509,7 @@ function FeedUI.Build(parent)
     count:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
     view.count = count
 
-    local strip = Skin.StatStrip(view, { "tales today", "crew online", "cheers this week", "top angler this week" })
+    local strip = Skin.StatStrip(view, { "tales today", "online with Guild Tales", "cheers this week", "top storyteller this week" })
     strip:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -8)
     strip:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -8)
     view.strip = strip
@@ -517,11 +517,11 @@ function FeedUI.Build(parent)
     view.stats[4]:EnableMouse(true)
     view.stats[4]:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText("Master Angler", 1, 0.82, 0)
+        GameTooltip:SetText("Storyteller", 1, 0.82, 0)
         if self.top then
-            GameTooltip:AddLine(self.top.name .. " has caught " .. self.top.value .. " fish this week.", 1, 1, 1, true)
+            GameTooltip:AddLine(self.top.name .. " has told " .. self.top.value .. (self.top.value == 1 and " tale" or " tales") .. " this week.", 1, 1, 1, true)
         else
-            GameTooltip:AddLine("Nobody has caught a fish yet this week.", 1, 1, 1, true)
+            GameTooltip:AddLine("Nobody has told a tale yet this week.", 1, 1, 1, true)
         end
         GameTooltip:AddLine("The Trophies tab has every board.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()

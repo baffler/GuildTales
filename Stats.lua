@@ -31,9 +31,9 @@ Stats.BOARDS = {
     { key = "cheersOut", title = "Good Sport", label = "Cheers given", icon = "Interface\\Icons\\INV_Letter_15" },
     { key = "loot", title = "Treasure Hunter", label = "Rare or better items landed", icon = "Interface\\Icons\\INV_Misc_Bag_10" },
     { key = "legacy", title = "Living Legend", label = "Legacy points earned", icon = "Interface\\Icons\\INV_Crown_01" },
-    { key = "quests", title = "Deckhand", label = "Quests completed", icon = "Interface\\Icons\\INV_Misc_Map_01" },
-    { key = "deaths", title = "Sleeps with the Fishes", label = "Deaths", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
-    { key = "level", title = "Old Salt", label = "Level", card = true, icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
+    { key = "quests", title = "Adventurer", label = "Quests completed", icon = "Interface\\Icons\\INV_Misc_Map_01" },
+    { key = "deaths", title = "Spirit Healer's Regular", label = "Deaths", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+    { key = "level", title = "Veteran", label = "Level", card = true, icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
     { key = "profs", title = "Jack of All Trades", label = "Total profession skill", card = true, icon = "Interface\\Icons\\Trade_Engineering" },
 }
 
@@ -145,6 +145,14 @@ local function Value(card, board, weekly)
 end
 
 -- Ranked rows { name =, class =, value = } for a board, best first.
+-- The board with this key ("tales"), or nil.
+function Stats.BoardByKey(key)
+    for _, board in ipairs(Stats.BOARDS) do
+        if board.key == key then return board end
+    end
+    return nil
+end
+
 function Stats.Board(board, weekly)
     local rows = {}
     for _, card in ipairs(ns.Crew.List()) do

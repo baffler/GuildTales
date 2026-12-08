@@ -67,9 +67,9 @@ function UI.Refresh()
     if not guild then
         frame.crewText:SetText("Join a guild to share tales")
     elseif crew == 0 then
-        frame.crewText:SetText("Crew online: just you")
+        frame.crewText:SetText("Online with Guild Tales: just you")
     else
-        frame.crewText:SetText("Crew online: " .. (crew + 1))
+        frame.crewText:SetText("Online with Guild Tales: " .. (crew + 1))
     end
     frame.crew:SetWidth(math.max(60, frame.crewText:GetStringWidth() or 0))
 
@@ -89,7 +89,7 @@ end
 
 local function CrewTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:SetText("Crew with Guild Tales", 1, 0.82, 0)
+    GameTooltip:SetText("Online with Guild Tales", 1, 0.82, 0)
     local peers = ns.Comms.Peers()
     if #peers == 0 then
         GameTooltip:AddLine("Nobody else yet. Only guildmates running the addon show up in the feed.", 1, 1, 1, true)

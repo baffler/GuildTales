@@ -198,7 +198,7 @@ function TrophyUI.Build(parent)
     label:SetTextColor(0.8, 0.8, 0.8)
     view.label = label
 
-    local strip = Skin.StatStrip(view, { "your place", "your count", "crew on the board" })
+    local strip = Skin.StatStrip(view, { "your place", "your count", "members on the board" })
     strip:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", LIST_W + 10, -40)
     strip:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -40)
     view.stats = strip.stats

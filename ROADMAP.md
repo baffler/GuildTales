@@ -5,7 +5,7 @@ Tick an item, or add `now`, `later` or `no` after it, to decide what goes into t
 
 Shipped so far: 0.1 First Cast, 0.2 Stocked Pond, 0.3 Crew Manifest, 0.4 Trophy Wall
 (plus the Guild Tales tab in the Guild & Communities window) and 0.5 Shipshape (the new
-look). See the README for what each contains.
+look). Since then: 0.6 All Hands and the crafting directory and tooltips (0.8), built and in use.
 
 Next, in order: **0.6 All Hands** (the whole guild, addon or not), **0.7 Harbour Master**
 (the companion app's data in the addon), **0.8 Company Store** (who can craft what).
@@ -253,6 +253,25 @@ The companion app itself is a separate project (see below). This is the addon's 
   - [ ] Rare catches as tales in the feed
   - [ ] Reminder before fishing tournaments
 
+## Going public
+
+Releasing Guild Tales beyond Pagle Fishing Co: on GitHub, then CurseForge and Wago. The addon keeps being built around this guild; the README says so, so other guilds know not every request will be added.
+
+- [ ] **GitHub:** push the repository and make a release with the zip from `package.ps1`.
+- [ ] **CurseForge and Wago listings:** check that both list WoW: Forever as a game version, and whether either wants a `_Camelot.toc` flavour file (see "Before the guild gets it" below). The packagers want a project id in the TOC (`## X-Curse-Project-ID`, `## X-Wago-ID`) once the pages exist.
+- [x] **Licence:** MIT, in `LICENSE` and the TOC.
+- [x] **README** written for strangers: what it does, install, the guild-info lines, commands, what is shared. No version history.
+- [x] **TOC:** notes, author Charmware, website charmware.dev, category.
+- [x] **Neutral wording:** the feed and its stat strip, the trophy boards and the help no longer assume a fishing guild ("crew", "angler", "Deckhand" and so on). Master Angler stays, since it counts fish.
+- [ ] **Later: let a guild rename the trophy boards and stat labels** (board titles such as Adventurer or Veteran, "tales today", "top storyteller this week"), the same way `GT feed:` and `GT cheer:` rename the feed and the cheer. Deferred on purpose: neutral names for now.
+- [x] **Developer commands behind `/gt debug`:** `/gt test`, `/gt test send`, `/gt remove tests`, `/gt probe` and `/gt icons` do nothing and stay out of the help until it is on.
+- [ ] **Load test for a big guild:** roster news, cards and recipes for a guild of several hundred, with many members online at once (send queue, catch-up, the relay's offers).
+- [ ] **A long play session with BugSack** running, fights included, to catch anything else that is blocked in combat (as `GetGuildInfoText` was).
+- [ ] **Other game languages:** say "English clients" in the listings (done in the README), or localize the strings and match recipes by id instead of name.
+- [ ] **An editor for the guild-info lines:** an Edit button in Settings (Guild) for officers, so nobody has to type `GT feed:` by hand.
+- [ ] **The open in-game checks** under "Before the guild gets it".
+- [ ] **Companion app:** release later, code-signed. Deferred; the addon works without it.
+
 ## Before the guild gets it
 
 - [x] **Restrict or remove `/gt test send`.** Done in 0.4.1: test tales travel as their own kind (`X`), so receivers mark them as tests, drop them at reload and never re-share them. Clients on 0.4.0 ignore them.
@@ -264,7 +283,7 @@ The companion app itself is a separate project (see below). This is the addon's 
   - [ ] Model swaps to the member's real one when they come near, and stays after they leave
   - [ ] Crew model in the dressing room scene: framing per race, left-drag turns, wheel zooms,
         right-drag pans, hover buttons (zoom, turn, reset view), no leftover model when switching races
-  - [ ] Deckhand (quests) board ticks up on a quest turn-in
+  - [ ] Adventurer (quests) board ticks up on a quest turn-in
   - [x] Fresh `/gt probe` MODEL section: can the newer model system draw other races? **Yes**, via `SetModelByUnit`'s race argument (see Crew below).
 - [ ] **Packaging:** check whether Forever wants a `_Camelot.toc` flavour file.
 - [x] **README:** add the Guild tab to the roadmap section.

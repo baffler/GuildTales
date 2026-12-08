@@ -240,7 +240,7 @@ function GuildTab.Refresh()
     panel.list:SetItems(visible)
 
     local crew = #ns.Comms.Peers()
-    panel.subtitle:SetText(ns.Members.FeedName() .. "  -  crew online with Guild Tales: " .. (crew + 1))
+    panel.subtitle:SetText(ns.Members.FeedName() .. "  -  online with Guild Tales: " .. (crew + 1))
 end
 
 ---------------------------------------------------------------------------
@@ -326,7 +326,7 @@ local function BuildPanel(cf)
 
     local open = Skin.Button(p, "Open Guild Tales", nil, 24, OpenFullWindow)
     open:SetPoint("TOPRIGHT", p, "TOPRIGHT", -PAD, -PAD - 3)
-    Skin.Tip(open, "Open the full Guild Tales window", "Crew, Trophies and Settings live there too.")
+    Skin.Tip(open, "Open the full Guild Tales window", "The roster, crafting, trophies and settings live there too.")
 
     local rule = Skin.Divider(p)
     rule:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -(PAD + HEADER_H + 2))
