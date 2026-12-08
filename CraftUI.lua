@@ -29,6 +29,8 @@ local profList, rankList, recipeList
 local selected      -- a profession's key, or nil for all
 local focus         -- the key of a member whose line is marked: the one the page was opened for
 local search = ""
+local hovered       -- the recipe row whose tooltip is up
+local waiting       -- true while that tooltip names a reagent the client is still loading
 
 local function Needle()
     return search ~= "" and search:lower() or nil
@@ -254,22 +256,94 @@ local function CrafterLine(entry)
     return Coloured(member), (member.online and GREEN or GREY) .. SkillText(entry) .. (member.online and "" or "  offline") .. "|r"
 end
 
+-- An item's name, or nil while this client hasn't loaded it.
+local function ItemName(id)
+    if not (C_Item and C_Item.GetItemNameByID) then return nil end
+    local ok, name = pcall(C_Item.GetItemNameByID, id)
+    if ok and not ns.IsSecret(name) and type(name) == "string" and name ~= "" then return name end
+    return nil
+end
+
+-- A reagent as tooltip text: its icon and name. One the client hasn't loaded yet is
+-- asked for, and the tooltip is drawn again when it arrives (see the end of the file).
+local function ReagentText(id)
+    local name = ItemName(id)
+    if not name then
+        waiting = true
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+        return GREY .. "Item #" .. id .. "|r"
+    end
+    local getIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+    if getIcon then
+        local ok, icon = pcall(getIcon, id)
+        if ok and not ns.IsSecret(icon) and (type(icon) == "number" or type(icon) == "string") then
+            return "|T" .. icon .. ":0|t " .. name
+        end
+    end
+    return name
+end
+
+-- A recipe's lines: what it takes and who can make it. `underItem`: they go under the
+-- tooltip of the item it makes; otherwise they are the whole tooltip.
+local function RecipeLines(tip, recipe, details, underItem)
+    if underItem then
+        tip:AddLine(" ")
+        local made = ItemName(details.item)
+        tip:AddLine(recipe.prof.name .. " recipe" .. ((made and made:lower() == recipe.lower) and "" or (": " .. recipe.name)), 1, 0.82, 0)
+    else
+        tip:SetText(recipe.name, 1, 1, 1)
+        tip:AddLine(recipe.prof.name .. " recipe", 1, 0.82, 0)
+        if details and details.text then tip:AddLine(details.text, 1, 1, 1, true) end
+    end
+    if details and details.max and details.max > 1 then
+        local min = math.min(details.min or details.max, details.max)
+        tip:AddLine("Makes " .. (min < details.max and (min .. " to " .. details.max) or details.max), 0.8, 0.8, 0.8)
+    end
+    if details and #details.reagents > 0 then
+        tip:AddLine(" ")
+        tip:AddLine("Reagents", 1, 0.82, 0)
+        for _, reagent in ipairs(details.reagents) do
+            tip:AddDoubleLine(ReagentText(reagent.item), tostring(reagent.count), 1, 1, 1, 1, 1, 1)
+        end
+    elseif not details then
+        -- Known only from Blizzard's site, which names a recipe and nothing more.
+        tip:AddLine("What it makes and takes shows once someone who knows it shares it with Guild Tales.", 0.6, 0.6, 0.6, true)
+    end
+    tip:AddLine(" ")
+    tip:AddLine("Known by", 1, 0.82, 0)
+    for i = 1, math.min(TIP_MAX, #recipe.crafters) do
+        local left, right = CrafterLine(recipe.crafters[i])
+        tip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1)
+    end
+    if #recipe.crafters > TIP_MAX then
+        tip:AddLine("and " .. (#recipe.crafters - TIP_MAX) .. " more", 0.6, 0.6, 0.6)
+    end
+    tip:AddLine(" ")
+    tip:AddLine("Click to whisper someone who can make it", 0.5, 0.5, 0.5)
+end
+
+-- The item the recipe makes, with its reagents and crafters under it; a recipe that
+-- makes no item (an enchant), or that this client can't look up, gets a tooltip of
+-- its own.
 local function RecipeEnter(row)
     local recipe = row.item
     if not recipe then return end
+    hovered, waiting = row, false
+    local details = ns.Crafts.Details(recipe)
     GameTooltip:SetOwner(row, "ANCHOR_LEFT")
-    GameTooltip:SetText(recipe.name, 1, 1, 1)
-    GameTooltip:AddLine(recipe.prof.name, 1, 0.82, 0)
-    for i = 1, math.min(TIP_MAX, #recipe.crafters) do
-        local left, right = CrafterLine(recipe.crafters[i])
-        GameTooltip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1)
+    if details and details.item and ns.Tooltips.ShowItem(GameTooltip, row, details.item, function(tip)
+        RecipeLines(tip, recipe, details, true)
+    end) then
+        return
     end
-    if #recipe.crafters > TIP_MAX then
-        GameTooltip:AddLine("and " .. (#recipe.crafters - TIP_MAX) .. " more", 0.6, 0.6, 0.6)
-    end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Click to whisper someone who can make it", 0.5, 0.5, 0.5)
+    RecipeLines(GameTooltip, recipe, details, false)
     GameTooltip:Show()
+end
+
+local function RecipeLeave()
+    hovered, waiting = nil, false
+    ns.Tooltips.Release(GameTooltip)
+    GameTooltip:Hide()
 end
 
 -- A menu of the recipe's crafters; picking one opens a whisper to them.
@@ -327,7 +401,7 @@ local function NewRecipeRow(parent, index)
 
     row:SetScript("OnClick", RecipeClick)
     row:SetScript("OnEnter", RecipeEnter)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:SetScript("OnLeave", RecipeLeave)
     return row
 end
 
@@ -343,9 +417,50 @@ local function WhoText(recipe)
     return text
 end
 
+local function Usable(icon)
+    if ns.IsSecret(icon) or (type(icon) ~= "number" and type(icon) ~= "string") or icon == 0 or icon == "" then return nil end
+    return icon
+end
+
+-- An item's icon, by its number or (when this client has seen it) its name.
+local function ItemIcon(item)
+    local byId = C_Item and C_Item.GetItemIconByID
+    if byId and type(item) == "number" then
+        local ok, icon = pcall(byId, item)
+        if ok and Usable(icon) then return icon end
+    end
+    local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if instant then
+        local ok, _, _, _, _, icon = pcall(instant, item)
+        if ok then return Usable(icon) end
+    end
+    return nil
+end
+
+local function SpellIcon(spell)
+    local get = C_Spell and C_Spell.GetSpellTexture
+    if not get then return nil end
+    local ok, icon = pcall(get, spell)
+    return ok and Usable(icon) or nil
+end
+
+-- A recipe's own icon: the item it makes, or the recipe's spell (an enchant), or an
+-- item of its name this client has seen (one known only from the site). The
+-- profession's icon when none of those answers. Kept on the recipe.
+local function RecipeIcon(recipe)
+    if recipe.icon == nil then
+        local icon
+        if recipe.item then icon = ItemIcon(recipe.item) end
+        if not icon and recipe.spell then icon = SpellIcon(recipe.spell) end
+        if not icon and not recipe.spell then icon = ItemIcon(recipe.name) end
+        recipe.icon = icon or false
+    end
+    return recipe.icon or recipe.prof.icon
+end
+
 local function FillRecipeRow(row, recipe)
     row.item = recipe
-    row.icon:SetTexture(recipe.prof.icon)
+    row.icon:SetTexture(RecipeIcon(recipe))
     row.name:SetText(recipe.name)
     row.who:SetText(WhoText(recipe))
 end
@@ -530,3 +645,17 @@ function CraftUI.ProfTip(owner, member, prof, anchor)
 end
 
 ns.Members.OnChange(function() CraftUI.Refresh() end)
+
+-- A reagent's name has arrived: the recipe tooltip that waits on it is drawn again.
+-- Several tend to come at once, so it waits a moment for the rest.
+local redrawToken
+ns.On("GET_ITEM_INFO_RECEIVED", function()
+    if not waiting or not hovered then return end
+    local token = {}
+    redrawToken = token
+    ns.After(0.1, function()
+        if redrawToken ~= token or not hovered or not waiting then return end
+        if GameTooltip.GetOwner and GameTooltip:GetOwner() ~= hovered then return end
+        RecipeEnter(hovered)
+    end)
+end)

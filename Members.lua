@@ -116,6 +116,11 @@ end
 
 -- The guild's message of the day as plain text, and any web addresses in it.
 local motd, motdLinks = "", {}
+local textPending = false -- the info text and message of the day wait for a fight to end
+
+local function InFight()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
 
 local function ReadMotd()
     motd, motdLinks = "", {}
@@ -286,8 +291,15 @@ local function Read()
         rowsGuild = guild
         stats.fullHere = 0
     end
-    ReadInfoText()
-    ReadMotd()
+    -- The game won't let an addon read the guild info text in a fight (and says so
+    -- loudly, pcall or not). The lines read before it stand until the fight is over.
+    if InFight() then
+        textPending = true
+    else
+        textPending = false
+        ReadInfoText()
+        ReadMotd()
+    end
 
     local result = "empty"
     local changes, since = {}, nil
@@ -686,6 +698,18 @@ function Members.Start()
     ns.On("GUILD_ROSTER_UPDATE", ReadSoon)
     ns.On("PLAYER_GUILD_UPDATE", ReadSoon)
     ns.On("GUILD_MOTD", function()
+        if InFight() then
+            textPending = true
+            return
+        end
+        ReadMotd()
+        NotifyChange()
+    end)
+    -- Out of a fight: what it held back is read now.
+    ns.On("PLAYER_REGEN_ENABLED", function()
+        if not textPending then return end
+        textPending = false
+        ReadInfoText()
         ReadMotd()
         NotifyChange()
     end)

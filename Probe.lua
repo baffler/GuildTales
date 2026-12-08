@@ -1033,6 +1033,21 @@ function Probe.Recipes()
             parts[#parts + 1] = "makes item " .. Fields(itemID)
                 .. (not ns.IsSecret(itemID) and type(itemID) == "number" and (" " .. Fields(Text(Ask("C_Item.GetItemNameByID", itemID)))) or "")
         end
+        -- What the Crafting page's tooltip lists as its reagents.
+        local okPlan, plan = Ask("C_TradeSkillUI.GetRecipeSchematic", id, false)
+        plan = okPlan and plan[1] or nil
+        if not ns.IsSecret(plan) and type(plan) == "table" and type(plan.reagentSlotSchematics) == "table" then
+            local reagents = {}
+            for _, slot in ipairs(plan.reagentSlotSchematics) do
+                local first = type(slot) == "table" and type(slot.reagents) == "table" and slot.reagents[1]
+                reagents[#reagents + 1] = Fields(type(slot) == "table" and slot.quantityRequired) .. "x "
+                    .. Fields(type(first) == "table" and first.itemID) .. (type(slot) == "table" and slot.required == false and " (optional)" or "")
+            end
+            parts[#parts + 1] = "schematic makes " .. Fields(plan.quantityMin) .. "-" .. Fields(plan.quantityMax)
+                .. ", reagents " .. (#reagents > 0 and table.concat(reagents, ", ") or "none")
+        elseif okPlan then
+            parts[#parts + 1] = "schematic " .. Fields(plan)
+        end
         return table.concat(parts, "; ")
     end
     add("  some this character has learned:")

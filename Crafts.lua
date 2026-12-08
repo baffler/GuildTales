@@ -21,9 +21,10 @@ local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local built -- { list = { profession, ... }, byKey = {}, byName = {}, byItem = {}, recipeCount =, crafterCount = }
 
--- What the game calls a recipe and the item it makes, by its spell number. The game's
--- own tables don't change during a session, so each is asked once. false: no answer.
-local gameNames, gameItems = {}, {}
+-- What the game calls a recipe, the item it makes and what it takes, by its spell
+-- number. The game's own tables don't change during a session, so each is asked once.
+-- false: no answer.
+local gameNames, gameItems, gameDetails = {}, {}, {}
 
 local function GameName(id)
     local cached = gameNames[id]
@@ -59,6 +60,63 @@ local function GameItem(id)
     end
     gameItems[id] = item or false
     return item
+end
+
+local function Number(value)
+    if ns.IsSecret(value) or type(value) ~= "number" then return nil end
+    return value
+end
+
+-- What a recipe takes and gives, from the game's schematic of it, which any client can
+-- read for any recipe:
+--   { reagents = { { item =, count = }, ... }, min =, max = }   (how many it makes)
+-- or nil when the game has nothing to say. Optional reagents are left out.
+local function GameDetails(id)
+    local cached = gameDetails[id]
+    if cached ~= nil then return cached or nil end
+    local details
+    local get = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic
+    if get then
+        local ok, schematic = pcall(get, id, false)
+        if ok and not ns.IsSecret(schematic) and type(schematic) == "table" then
+            details = { reagents = {}, min = Number(schematic.quantityMin), max = Number(schematic.quantityMax) }
+            local slots = schematic.reagentSlotSchematics
+            if not ns.IsSecret(slots) and type(slots) == "table" then
+                for _, slot in ipairs(slots) do
+                    if type(slot) == "table" and slot.required ~= false and type(slot.reagents) == "table" then
+                        local first = slot.reagents[1]
+                        local item = type(first) == "table" and Number(first.itemID)
+                        local count = Number(slot.quantityRequired)
+                        if item and item > 0 and count and count > 0 then
+                            details.reagents[#details.reagents + 1] = { item = item, count = count }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    gameDetails[id] = details or false
+    return details
+end
+
+-- The recipes of this character's own professions, learned or not, by name: { [lower
+-- name] = spell number }. Recipes.lua keeps their numbers when a profession's window
+-- opens. A recipe known only from Blizzard's site has no number the game knows, so a
+-- name found here is how it gets one.
+local function MySpells()
+    local spells = {}
+    local saved = ns.char and ns.char.recipes
+    if type(saved) ~= "table" then return spells end
+    for _, entry in pairs(saved) do
+        local list = type(entry) == "table" and (type(entry.all) == "table" and entry.all or entry.ids)
+        if type(list) == "table" then
+            for _, id in ipairs(list) do
+                local name = type(id) == "number" and GameName(id)
+                if name then spells[name:lower()] = spells[name:lower()] or id end
+            end
+        end
+    end
+    return spells
 end
 
 -- Professions are matched by name: a crew card has no id for them.
@@ -195,8 +253,14 @@ local function Build()
         table.sort(prof.entries, BySkill)
         table.sort(prof.recipes, ByName)
     end
+    local mySpells = MySpells()
     for _, recipe in ipairs(data.recipes) do
         recipe.has = nil
+        if not recipe.spell and mySpells[recipe.lower] then
+            -- Only on the site, but in one of my own professions: the game knows it by name.
+            recipe.spell = mySpells[recipe.lower]
+            recipe.item = recipe.item or GameItem(recipe.spell)
+        end
         table.sort(recipe.crafters, ByOnlineThenSkill)
         local same = data.byName[recipe.lower]
         if not same then
@@ -275,7 +339,7 @@ end
 -- knows, so typing a guildmate's name lists what they can make.
 --   { name =, prof = profession, crafters = { entry, ... online first, then by skill },
 --     spell = the game's number for it, item = the item it makes (both only when a
---     member's own addon reported it) }
+--     member's own addon reported it, or the recipe is in one of my own professions) }
 function Crafts.Recipes(key, needle)
     local data = Data()
     local from
@@ -302,6 +366,27 @@ function Crafts.Recipes(key, needle)
         if keep then list[#list + 1] = recipe end
     end
     return list
+end
+
+-- What a recipe from Crafts.Recipes makes and takes:
+--   { item = the item it makes, or nil (an enchant makes none),
+--     min =, max = how many one craft makes,
+--     reagents = { { item =, count = }, ... } (empty when the game didn't say),
+--     text = the recipe's own description, for one that makes no item }
+-- or nil for a recipe the game can't be asked about: one known only from Blizzard's
+-- site, in a profession this character doesn't have.
+function Crafts.Details(recipe)
+    if type(recipe) ~= "table" or type(recipe.spell) ~= "number" then return nil end
+    local game = GameDetails(recipe.spell)
+    local details = { item = recipe.item, reagents = game and game.reagents or {}, min = game and game.min, max = game and game.max }
+    if not details.item then
+        local get = C_Spell and C_Spell.GetSpellDescription
+        if get then
+            local ok, text = pcall(get, recipe.spell)
+            if ok and not ns.IsSecret(text) and type(text) == "string" and text ~= "" then details.text = text end
+        end
+    end
+    return details
 end
 
 -- Who knows a recipe called `name` (capitals don't matter): its crafters, online first,

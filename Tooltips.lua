@@ -9,6 +9,9 @@
 -- makes; one known only from Blizzard's site is tied by name (a recipe is named after
 -- what it makes), so there an item whose recipe is called something else gets no line.
 -- Nothing is added in a fight, and the setting "Item tooltips" (or /gt tooltips) switches it off.
+--
+-- The Crafting page shows the item a recipe makes through Tooltips.ShowItem, which
+-- puts the page's own lines (reagents, crafters) under it in place of this one.
 local ADDON, ns = ...
 
 local Tooltips = {}
@@ -22,6 +25,7 @@ local hooked = false
 local broken = false -- an error here would come back on every item the mouse crosses
 local resets = {}    -- [tooltip] = true where the line's mark is cleared with the tooltip
 local done = {}      -- [tooltip] = true once the line is on what it shows now
+local extras = {}    -- [tooltip] = { owner =, add =, added = }: see Tooltips.ShowItem
 
 -- "Annie, Bo +3" from a recipe's crafters.
 local function Names(crafters)
@@ -87,10 +91,33 @@ local function ItemOf(tooltip, data)
     return name, id
 end
 
+-- The lines a page asked for under the item a tooltip shows, while it still shows
+-- that page's item: nil once something else has the tooltip.
+local function ExtraFor(tooltip)
+    local extra = extras[tooltip]
+    if not extra then return nil end
+    if tooltip.GetOwner then
+        local ok, owner = pcall(tooltip.GetOwner, tooltip)
+        if ok and (ns.IsSecret(owner) or owner ~= extra.owner) then
+            extras[tooltip] = nil
+            return nil
+        end
+    end
+    return extra
+end
+
 local function OnItem(tooltip, data)
-    if not ns.settings or not ns.settings.craftTips then return end
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
     if done[tooltip] then return end -- a recipe's tooltip is filled in twice
+    local extra = ExtraFor(tooltip)
+    if extra then
+        -- A page's own item: its lines instead of the crafters line, whatever the setting.
+        if resets[tooltip] then done[tooltip] = true end
+        extra.added = true
+        extra.add(tooltip)
+        return
+    end
+    if not ns.settings or not ns.settings.craftTips then return end
     if InCombatLockdown and InCombatLockdown() then return end
     if not ns.db or not ns.GuildName() then return end
     local name, id = ItemOf(tooltip, data)
@@ -107,6 +134,30 @@ local function Safely(tooltip, data)
         broken = true
         geterrorhandler()(err)
     end
+end
+
+-- Shows the item with this number on `tooltip`, which `owner` has just taken with
+-- SetOwner, and runs add(tooltip) to put lines of the page's own under it. The game
+-- fills an item's tooltip in again once the item's data arrives, wiping what was added,
+-- so add runs each time it does, until the tooltip is hidden or taken by something
+-- else. false, with nothing shown, when the tooltip can't show items by number.
+function Tooltips.ShowItem(tooltip, owner, itemId, add)
+    if not tooltip.SetItemByID then return false end
+    local extra = { owner = owner, add = add, added = false }
+    extras[tooltip] = extra
+    done[tooltip] = nil
+    if not pcall(tooltip.SetItemByID, tooltip, itemId) then
+        extras[tooltip] = nil
+        return false
+    end
+    if not extra.added then add(tooltip) end -- the hook isn't in, or didn't run
+    tooltip:Show()
+    return true
+end
+
+-- Ends what ShowItem started: the page's mouse has left.
+function Tooltips.Release(tooltip)
+    extras[tooltip] = nil
 end
 
 -- Turns the lines on or off; says which it is now.
