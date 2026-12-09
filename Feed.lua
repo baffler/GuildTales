@@ -8,6 +8,8 @@
 --   own    true for this character's own tales
 --   seen   true for a tale this client worked out from the guild roster (Lookout.lua)
 --          rather than one its subject told. Seen tales are never sent to anyone.
+--   away   on a seen tale found at login: when your last session ended. It happened
+--          some time between then and `t`, and is listed under its own heading.
 --   cheers names of guildmates who pressed "Nice catch!" (nil when none)
 --   kind   "loot" | "level" | "prof" | "legacy", plus the fields for that kind:
 --     loot    item ("item:19970"), name, q (quality 0-6), crafted
@@ -188,10 +190,18 @@ function Feed.HasCheered(tale, name)
     return false
 end
 
+-- Whether a tale takes cheers at all. Someone joining or leaving the guild isn't
+-- something they did worth a "Grats!".
+local NO_CHEERS = { join = true, leave = true }
+function Feed.CanCheer(tale)
+    return not NO_CHEERS[tale.kind]
+end
+
 -- Returns the tale when the cheer is new, nil otherwise.
 function Feed.Cheer(id, name)
     local tale = byId[id]
     if not tale or type(name) ~= "string" or name == "" then return nil end
+    if not Feed.CanCheer(tale) then return nil end
     if Feed.HasCheered(tale, name) then return nil end
     if type(tale.cheers) ~= "table" then tale.cheers = {} end
     if #tale.cheers >= MAX_CHEERS then return nil end
@@ -258,7 +268,9 @@ function Feed.Describe(tale)
     if tale.kind == "loot" then
         return (tale.crafted and "crafted " or "landed ") .. Feed.ItemLink(tale)
     elseif tale.kind == "level" then
-        return "reached " .. GOLD .. "level " .. tostring(tale.level) .. "|r"
+        -- A seen tale can cover several levels: "reached level 40, up from 38".
+        local from = tonumber(tale.from)
+        return "reached " .. GOLD .. "level " .. tostring(tale.level) .. "|r" .. (from and (", up from " .. from) or "")
     elseif tale.kind == "prof" then
         return "hit " .. GOLD .. tostring(tale.skill) .. "|r in " .. tostring(tale.prof)
     elseif tale.kind == "legacy" then

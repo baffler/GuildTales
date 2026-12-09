@@ -52,6 +52,16 @@ local ticker
 -- Rows
 ---------------------------------------------------------------------------
 
+local AWAY_HEX = "|cff8fb8de" -- a soft blue for what happened while you were away
+
+-- "Tuesday 23:20 to Wednesday 18:05": from the end of your last session to the login
+-- where `tale` was found. Dates instead of days once that's more than a week back.
+function FeedUI.AwaySpan(tale, joiner)
+    local from, to = tale.away or 0, tale.t or 0
+    local fmt = to - from > 6 * 86400 and "%d %B %H:%M" or "%A %H:%M"
+    return date(fmt, from) .. (joiner or " to ") .. date(fmt, to)
+end
+
 local function RowEnter(row)
     local tale = row.tale
     if not tale then return end
@@ -64,7 +74,12 @@ local function RowEnter(row)
         GameTooltip:SetText(tale.who, 1, 1, 1)
         GameTooltip:AddLine(ns.Feed.Describe(tale), 1, 0.82, 0, true)
     end
-    GameTooltip:AddLine(date("%A %H:%M", tale.t or 0), 0.6, 0.6, 0.6)
+    if type(tale.away) == "number" then
+        -- Found at login: all that's known is that it happened between the two sessions.
+        GameTooltip:AddLine("Happened while you were away, some time between " .. FeedUI.AwaySpan(tale, " and "), 0.56, 0.72, 0.87, true)
+    else
+        GameTooltip:AddLine(date("%A %H:%M", tale.t or 0), 0.6, 0.6, 0.6)
+    end
     if type(tale.cheers) == "table" and #tale.cheers > 0 then
         GameTooltip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(tale.cheers, ", "), 0.31, 0.76, 0.97, true)
     end
@@ -149,6 +164,19 @@ local function NewRow(parent, index)
         stripe:SetAllPoints()
         stripe:SetColorTexture(1, 1, 1, 0.03)
     end
+    -- A faint blue wash and a bar down the left edge mark a change found at login.
+    local tint = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+    tint:SetAllPoints()
+    tint:SetColorTexture(0.56, 0.72, 0.87, 0.06)
+    local bar = row:CreateTexture(nil, "BORDER")
+    bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -3)
+    bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 3)
+    bar:SetWidth(2)
+    bar:SetColorTexture(0.56, 0.72, 0.87, 0.7)
+    row.awayTint = {
+        SetShown = function(_, shown) tint:SetShown(shown); bar:SetShown(shown) end,
+    }
+    tint:Hide(); bar:Hide()
     Skin.RowHighlight(row)
 
     local icon = Skin.Icon(row, 34)
@@ -195,7 +223,14 @@ local function FillRow(row, tale, clock)
     end
     row.line:SetText(ns.Feed.Line(tale))
 
-    local when = clock and date("%H:%M", tale.t or 0) or ns.Feed.Ago(tale.t)
+    -- A change found at login has no time of its own: it says so, in the away colour.
+    local when
+    if tale.away then
+        when = AWAY_HEX .. "while you were away|r"
+    else
+        when = clock and date("%H:%M", tale.t or 0) or ns.Feed.Ago(tale.t)
+    end
+    row.awayTint:SetShown(tale.away ~= nil)
     if tale.own then when = when .. "  -  you" end
     if tale.test then when = when .. "  -  test" end
     local cheers = type(tale.cheers) == "table" and #tale.cheers or 0
@@ -204,7 +239,7 @@ local function FillRow(row, tale, clock)
     end
     row.when:SetText(when)
 
-    if tale.own then
+    if tale.own or not ns.Feed.CanCheer(tale) then
         row.cheer:Hide()
         row.line:SetPoint("RIGHT", row, "RIGHT", -8, 0)
     else
@@ -263,14 +298,20 @@ local function Gather()
             wanted = ns.Feed.Visible(tale, filterKind) and not ns.Feed.IsGuildNews(tale)
         end
         if wanted and Matches(tale, needle) then
-            local day = DayKey(tale.t)
+            -- Changes found at login get a heading of their own instead of a day's: when
+            -- each happened isn't known, only the span between the two sessions.
+            local day = type(tale.away) == "number" and ("away" .. tale.away .. ":" .. (tale.t or 0)) or DayKey(tale.t)
             if day ~= lastDay then
                 lastDay = day
-                heading = { header = DayName(day, tale.t, today, yesterday), count = 0 }
+                if type(tale.away) == "number" then
+                    heading = { header = "While you were away  |cff808080" .. FeedUI.AwaySpan(tale) .. "|r", count = 0 }
+                else
+                    heading = { header = DayName(day, tale.t, today, yesterday), count = 0 }
+                end
                 items[#items + 1] = heading
             end
             heading.count = heading.count + 1
-            items[#items + 1] = { tale = tale, stripe = heading.count % 2 == 0, clock = day ~= today }
+            items[#items + 1] = { tale = tale, stripe = heading.count % 2 == 0, clock = DayKey(tale.t) ~= today }
             tales = tales + 1
         end
     end
@@ -337,7 +378,7 @@ local function FillStats()
     for i = 1, #feed do
         local tale = feed[i]
         if ns.Feed.Visible(tale, nil) and not ns.Feed.IsGuildNews(tale) then
-            if DayKey(tale.t) == today then talesToday = talesToday + 1 end
+            if DayKey(tale.t) == today and not tale.away then talesToday = talesToday + 1 end
             if type(tale.cheers) == "table" and ns.Stats.Week(tale.t) == week then
                 cheers = cheers + #tale.cheers
             end

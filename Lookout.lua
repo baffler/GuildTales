@@ -8,9 +8,11 @@
 -- can't be forged or relayed.
 --
 -- The first read after you log in is compared with the snapshot from your last
--- session. Nobody knows when each of those changes happened, so they stay out of the
--- feed and are gathered into one "While you were away" summary instead: a toast, and a
--- panel at the top of the Daily Catch until you close it.
+-- session. Nobody knows when each of those changes happened, so they are gathered into
+-- one "While you were away" summary instead of alerts: a toast, and a panel at the top
+-- of the Daily Catch until you close it. They also go quietly in the lists, under a
+-- "While you were away" heading of their own: level-ups on the Feed tab (one card each,
+-- "38 to 40"), the rest on the Guild tab.
 local ADDON, ns = ...
 
 local Lookout = {}
@@ -65,10 +67,12 @@ local function SeenId(...)
     return string.format("5e%06x%06x", a, b)
 end
 
-local function Tell(change, guild, now, quiet)
+-- `since`, for a change found at login, is when your last session ended: the tale is
+-- dated at login and marked as having happened while you were away.
+local function Tell(change, guild, now, quiet, since)
     local who = change.name:lower()
     local day = math.floor(now / 86400)
-    local tale = { t = now, who = change.name, class = change.class, g = guild, seen = true }
+    local tale = { t = now, who = change.name, class = change.class, g = guild, seen = true, away = since }
     if change.kind == "level" then
         tale.kind, tale.level = "level", change.to
         if change.to - change.from > 1 then tale.from = change.from end
@@ -111,14 +115,16 @@ local function HasEntries(record)
     return false
 end
 
+-- Returns true when the change was kept (each kind keeps MAX_EACH at most).
 local function Remember(change)
     local list = current[change.kind]
-    if not list or #list >= MAX_EACH then return end
+    if not list or #list >= MAX_EACH then return false end
     list[#list + 1] = {
         name = change.name, class = change.class, level = change.level,
         from = change.from, to = change.to, rankName = change.rankName, days = change.days,
     }
     ns.db.away = current -- from the first entry on, this is the summary on offer
+    return true
 end
 
 local function Name(entry)
@@ -238,6 +244,22 @@ local function OnRoster(changes, context)
             ns.After(RECHECK, function() ns.Members.Refresh() end)
         end
     end
+    -- After a /reload, the saved summary's changes go in the lists again if they aren't
+    -- there (they were found by a version that kept them out). Tale ids stop doubles.
+    local saved = ns.db.away
+    if not away and context.first and type(saved) == "table" and saved.guild == guild
+        and type(saved.at) == "number" and type(saved.since) == "number" and now - saved.at <= AWAY_KEEP then
+        for _, part in ipairs(PARTS) do
+            local kind = part.kind
+            for _, entry in ipairs(type(saved[kind]) == "table" and saved[kind] or {}) do
+                if type(entry) == "table" and type(entry.name) == "string" then
+                    Tell({ kind = kind, name = entry.name, class = entry.class, level = entry.level, from = entry.from,
+                        to = entry.to, rankName = entry.rankName, days = entry.days }, guild, saved.at, true, saved.since)
+                end
+            end
+        end
+    end
+
     local quiet = context.since ~= nil and now - context.since > STALE
 
     local added = false
@@ -248,7 +270,9 @@ local function OnRoster(changes, context)
             local wasAway = away or (current ~= nil and change.kind == "leave"
                 and type(change.gone) == "number" and change.gone <= firstAt)
             if wasAway then
-                Remember(change)
+                -- It also goes in the lists, quietly, under a "While you were away"
+                -- heading: level-ups on the Feed tab, the rest on the Guild tab.
+                if Remember(change) then Tell(change, guild, firstAt, true, current.since) end
                 added = true
             else
                 Tell(change, guild, now, quiet)

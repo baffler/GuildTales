@@ -127,7 +127,8 @@ end
 
 -- Catch-up tales count too: "9+" after a weekend away is the point.
 ns.Feed.OnChange(function(tale, reason)
-    if reason ~= "add" or not tale or tale.own or tale.sample then return end
+    -- Changes found at login aren't counted either: the away summary tells of them.
+    if reason ~= "add" or not tale or tale.own or tale.sample or tale.away then return end
     -- Guild news (joins, leaves and the like) has its own tab and isn't counted here.
     if ns.UI.IsFeedShown() or not ns.Feed.Visible(tale, nil) or ns.Feed.IsGuildNews(tale) then return end
     unread = unread + 1
