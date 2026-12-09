@@ -64,9 +64,11 @@ without it still show up on the roster and in the roster news.
 
 ## Using it
 
-Click the scroll button on the minimap, or type `/gt`. The tabs along the bottom of the
-window switch between Guild News, Roster, Crafting and Trophies, and the cog in the top
-right opens Settings. Drag the window by its title bar; Escape closes it.
+Click the scroll button on the minimap, or type `/gt`. You can also give it a key, in
+Settings or in the game's Key Bindings under AddOns; none is set unless you pick one.
+The tabs along the bottom of the window switch between Guild News, Roster, Crafting and
+Trophies, and the cog in the top right opens Settings. Drag the window by its title bar;
+Escape closes it.
 
 Right-click a tale to remove it from your own feed (guildmates keep theirs). Click a
 member anywhere for their profile, or right-click for a menu to whisper, invite or copy

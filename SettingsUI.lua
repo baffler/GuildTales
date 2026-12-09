@@ -188,6 +188,109 @@ local function AddGuildName(card, title, hint, getter)
     end
 end
 
+-- The key that opens the window: the same binding as the game's Key Bindings has under
+-- AddOns. Click, then press a key (with Shift, Ctrl or Alt if wanted); Escape cancels.
+-- Right-click clears it. Nothing is set until someone picks a key.
+local MODIFIERS = {
+    LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+    LMETA = true, RMETA = true, UNKNOWN = true,
+}
+
+local function KeyText(key)
+    if not key then return nil end
+    return (GetBindingText and GetBindingText(key)) or key
+end
+
+-- The key set now, or nil.
+function SettingsUI.BoundKey()
+    return GetBindingKey and GetBindingKey(ns.BINDING) or nil
+end
+
+-- Binds `key` (nil clears) to open the window, in place of any key it had, and keeps it
+-- for every character the way the game's Key Bindings would. Returns false in combat,
+-- when the game won't change keys, and what the key did before, if anything.
+function SettingsUI.SetKey(key)
+    if InCombatLockdown and InCombatLockdown() then
+        ns.Print("keys can't be changed in combat. Try again after the fight.")
+        return false
+    end
+    local old = { GetBindingKey(ns.BINDING) }
+    for _, k in ipairs(old) do SetBinding(k, nil) end
+    local was
+    if key then
+        was = GetBindingAction(key)
+        if was == "" or was == ns.BINDING then was = nil end
+        SetBinding(key, ns.BINDING)
+    end
+    SaveBindings(GetCurrentBindingSet and GetCurrentBindingSet() or 1)
+    return true, was
+end
+
+local function AddKey(card, title, hint)
+    local row = NewRow(card, title, hint)
+    local listening = false
+    local button
+    local function Show()
+        local label = listening and "Press a key..." or (KeyText(SettingsUI.BoundKey()) or "Not set")
+        if button.SetLabel then button:SetLabel(label) else button:SetText(label) end
+        button:SetWidth(190)
+    end
+    local function Stop()
+        listening = false
+        button:EnableKeyboard(false)
+        Show()
+    end
+    button = Skin.Button(row, "Not set", 190, 22, function(_, mouse)
+        Skin.Sound()
+        if mouse == "RightButton" then
+            Stop()
+            if SettingsUI.BoundKey() and SettingsUI.SetKey(nil) then ns.Print("the key to open Guild Tales is cleared.") end
+            Show()
+            return
+        end
+        if listening then Stop() return end
+        if InCombatLockdown and InCombatLockdown() then
+            ns.Print("keys can't be changed in combat. Try again after the fight.")
+            return
+        end
+        listening = true
+        button:EnableKeyboard(true)
+        -- The key pressed is for this button, not for the game.
+        if button.SetPropagateKeyboardInput then pcall(button.SetPropagateKeyboardInput, button, false) end
+        Show()
+    end)
+    button:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    if button.RegisterForClicks then button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    button:EnableKeyboard(false)
+    button:SetScript("OnKeyDown", function(_, key)
+        if not listening or MODIFIERS[key] then return end
+        if key == "ESCAPE" then Stop() return end
+        local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+            .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+        Stop()
+        local ok, was = SettingsUI.SetKey(combo)
+        if ok then
+            local text = KeyText(combo)
+            if was then
+                local name = _G["BINDING_NAME_" .. was] or was
+                ns.Print(text .. " opens Guild Tales now. It no longer does: " .. name .. ".")
+            else
+                ns.Print(text .. " opens Guild Tales now.")
+            end
+        end
+        Show()
+    end)
+    button:SetScript("OnHide", function() if listening then Stop() end end)
+    -- A fight starting while it waits for a key gives the keyboard back to the game.
+    ns.On("PLAYER_REGEN_DISABLED", function() if listening then Stop() end end)
+    Skin.Tip(button, title, function()
+        if listening then return "Press the key, with Shift, Ctrl or Alt if you like. Escape cancels." end
+        return "Click, then press the key to use. Right-click to clear it.\n\nThe same key is in the game's own Key Bindings, under AddOns."
+    end, "ANCHOR_TOP")
+    refreshers[#refreshers + 1] = Show
+    return button
+end
+
 ---------------------------------------------------------------------------
 -- Build
 ---------------------------------------------------------------------------
@@ -222,8 +325,9 @@ function SettingsUI.Build(parent)
     AddSize(sizes, "Window", "Scales the whole Guild Tales window", "scale")
     AddSize(sizes, "Toasts", "Scales the popups for guildmates' tales", "toastScale")
 
-    local button = NewGroup(general, sizes, "Minimap and tooltips", 2)
+    local button = NewGroup(general, sizes, "Opening and tooltips", 3)
     AddToggle(button, "Minimap button", "Without it, open the window with /gt", "minimap")
+    AddKey(button, "Keybind to open", "Opens and closes the window")
     AddToggle(button, "Item tooltips", "Say which guildmates can make an item, or already know a recipe", "craftTips")
 
     -- Alerts: what interrupts you, and how.
@@ -245,7 +349,8 @@ function SettingsUI.Build(parent)
     local login = NewGroup(alertsPage, alerts, "At login", 1)
     AddToggle(login, "While you were away", "Sum up who levelled, joined, left or changed rank since you last played", "awaySummary")
 
-    local feed = NewGroup(general, button, "Feed", 1)
+    -- One card for both, so the page fits the window.
+    local feed = NewGroup(general, button, "Feed and roster", 3)
     local row = NewRow(feed, "Loot in the feed", "The lowest item quality the feed shows")
     local loot = Skin.Segmented(row, LOOT, function(quality)
         ns.settings.minLoot = quality
@@ -256,7 +361,7 @@ function SettingsUI.Build(parent)
         loot:Select((ns.settings.minLoot or 3) >= 4 and 4 or 3)
     end
 
-    local roster = NewGroup(general, feed, "Roster", 2)
+    local roster = feed
     local nearRow = NewRow(roster, "Near my level", "How far either side of your level the roster's filter reaches")
     local near = Skin.Segmented(nearRow, NEAR, function(levels)
         ns.settings.nearLevels = levels
@@ -309,3 +414,5 @@ function SettingsUI.Build(parent)
 end
 -- The guild info may have renamed the feed or its cheer: the Guild tab follows.
 ns.Members.OnChange(function() SettingsUI.Refresh() end)
+-- A key set in the game's Key Bindings shows here too.
+ns.On("UPDATE_BINDINGS", function() SettingsUI.Refresh() end)

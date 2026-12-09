@@ -404,3 +404,12 @@ end
 function GuildTales_OnAddonCompartmentClick()
     if ns.db then ns.UI.Toggle() end
 end
+
+-- The key binding (Bindings.xml): no key by default. It can be set in the game's Key
+-- Bindings, under AddOns, or in Settings here (SettingsUI.lua).
+ns.BINDING = "GUILDTALES_TOGGLE"
+BINDING_HEADER_GUILDTALES = "Guild Tales"
+BINDING_NAME_GUILDTALES_TOGGLE = "Open or close Guild Tales"
+function GuildTales_Toggle()
+    if ns.db then ns.UI.Toggle() end
+end

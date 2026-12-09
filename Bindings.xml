@@ -1,0 +1,7 @@
+<Bindings>
+    <!-- Listed under AddOns in the game's Key Bindings, with no key until someone sets one. -->
+    <!-- The names shown there are set in Core.lua; Settings in Guild Tales sets the same binding. -->
+    <Binding name="GUILDTALES_TOGGLE" header="GUILDTALES" category="ADDONS">
+        GuildTales_Toggle()
+    </Binding>
+</Bindings>
