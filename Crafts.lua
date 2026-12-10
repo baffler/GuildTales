@@ -329,6 +329,11 @@ function Crafts.Professions()
     return Data().list
 end
 
+-- Whether one of a card's professions ({ name =, id = }) is a secondary skill.
+function Crafts.IsSecondary(prof)
+    return SECONDARY[prof.id] == true or (type(prof.name) == "string" and SECONDARY_NAMES[Key(prof.name)] == true)
+end
+
 function Crafts.Profession(key)
     return key and Data().byKey[key] or nil
 end

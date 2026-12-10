@@ -375,9 +375,17 @@ local function FillRow(row, member)
         cells.last:SetText("|cff8c8c8c" .. (member.last and ns.Feed.Ago(member.last) or "") .. "|r")
     end
 
-    local profs = member.card and member.card.profs or nil
+    -- Only the main professions: nearly everyone has the secondary skills, so their
+    -- icons would be on every row. The tooltip still lists them.
+    local profs = {}
+    local card = member.card
+    if card and type(card.profs) == "table" then
+        for _, prof in ipairs(card.profs) do
+            if not ns.Crafts.IsSecondary(prof) then profs[#profs + 1] = prof end
+        end
+    end
     for i = 1, PROF_ICONS do
-        local prof = profs and profs[i]
+        local prof = profs[i]
         local button = row.profs[i]
         button.prof = prof
         button:SetShown(prof ~= nil)
@@ -456,9 +464,11 @@ local function FillHeader(total)
         view.motd:SetText("")
     else
         local _, online, addon = ns.Members.Counts()
+        -- While a filter hides some, how many the list still shows goes last.
+        local filtered = #shown < total and ("   |cffffd100" .. #shown .. "|r shown") or ""
         view.counts:SetText("|cffffffff" .. total .. "|r " .. (total == 1 and "member" or "members")
             .. "   |cff40e659" .. online .. "|r online"
-            .. "   |cff4fc3f7" .. addon .. "|r with Guild Tales")
+            .. "   |cff4fc3f7" .. addon .. "|r with Guild Tales" .. filtered)
         local motd = ns.Members.Motd()
         view.motd:SetText(motd ~= "" and motd or "|cff808080No message of the day|r")
     end
@@ -547,11 +557,6 @@ function RosterUI.Refresh()
         list:SetEmptyText("Nobody matches.")
     end
     list:SetItems(shown)
-    if #shown == total then
-        view.count:SetText(total == 1 and "1 member" or (total .. " members"))
-    else
-        view.count:SetText(#shown .. " of " .. total .. " shown")
-    end
 end
 
 local function Changed()
@@ -653,19 +658,11 @@ function RosterUI.Build(parent)
     view:SetAllPoints(parent)
     view:Hide()
 
-    local tabs = Skin.PageTabs(view)
-    tabs:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
-    tabs:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
-    tabs:SetTabs({ { key = "roster", label = "Roster" } })
-
-    local count = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    count:SetPoint("RIGHT", tabs, "RIGHT", -2, 0)
-    view.count = count
-
-    -- The guild card: crest, name, counts, message of the day, links.
+    -- The guild card: crest, name, counts, message of the day, links. The page has no
+    -- sub-pages, so no tab strip above it.
     local header = Skin.Card(view)
-    header:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 0, -8)
-    header:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", 0, -8)
+    header:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
+    header:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
     header:SetHeight(HEADER_H)
     view.header = header
 
