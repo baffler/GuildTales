@@ -308,6 +308,7 @@ local function ShowModel(shown, note, hint)
     frame.modelNote:SetText(note or "")
     frame.modelHint:SetShown(shown and hint ~= nil)
     frame.modelHint:SetText(hint or "")
+    frame.customizationNote:SetShown(shown and not shownReal)
 end
 
 -- The member's real model stays after they leave. A preview can improve even
@@ -814,7 +815,7 @@ local function Build()
     for i, slot in ipairs(BOTTOM_SLOTS) do
         weapons[i] = NewSlot(doll, slot)
     end
-    weapons[2]:SetPoint("TOP", doll, "TOP", 0, -PAD - dollH - 10)
+    weapons[2]:SetPoint("TOP", doll, "TOP", 0, -PAD - dollH)
     weapons[1]:SetPoint("RIGHT", weapons[2], "LEFT", -SLOT_GAP, 0)
     weapons[3]:SetPoint("LEFT", weapons[2], "RIGHT", SLOT_GAP, 0)
 
@@ -844,12 +845,19 @@ local function Build()
     -- Let the hint grow to two lines. Single-line mode truncates at the newline.
     local modelHint = doll:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     modelHint:SetTextColor(1, 0.9, 0)
-    modelHint:SetPoint("TOP", weapons[2], "BOTTOM", 0, -8)
+    modelHint:SetPoint("CENTER", weapons[2], "BOTTOM", 0, -17)
     modelHint:SetWidth(340)
     modelHint:SetJustifyH("CENTER")
     modelHint:SetWordWrap(true)
     modelHint:Hide()
     frame.modelHint = modelHint
+
+    -- Matching the race, gender and tabard still leaves the stand-in's features.
+    local customizationNote = doll:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    customizationNote:SetPoint("BOTTOM", doll, "BOTTOM", 0, 8)
+    customizationNote:SetText("Customization may differ until you target this player nearby.")
+    customizationNote:Hide()
+    frame.customizationNote = customizationNote
 
     -- Who they are.
     local idCard = Skin.Card(detail)

@@ -166,6 +166,7 @@ end
 units.target = player("Other", 1, 3)
 open("Away", 1, 3, "item:100")
 expect(1, 3, "item:100")
+assert(window.customizationNote.shown, "a borrowed model still has the wrong customization")
 local before = loads
 units.target = nil
 tick()
@@ -173,6 +174,7 @@ assert(loads == before, "lost the preview when its source left")
 expect(1, 3, "item:100")
 open("Me")
 expect(95, 2, "original")
+assert(not window.customizationNote.shown, "showed the preview note on our own character")
 open("Another", 1, 3, "item:101")
 expect(1, 3, "item:101")
 members.Another.card.looks = { [5] = 501 }
@@ -201,6 +203,7 @@ units.party1 = player("Restricted", 4, 3)
 units.party1.restricted = true
 open("Far", 4, 3, "item:102")
 expect(4, 2, "item:102", true)
+assert(window.customizationNote.shown, "the targeting hint displaced the customization note")
 assert(window.modelHint.text == "To show the correct character model,\ntarget any nearby female player of any race.")
 before = loads
 tick()
@@ -213,14 +216,17 @@ expect(4, 3, "item:102")
 units.party2 = player("Far", 4, 3)
 tick()
 assert(expect(4, 3, "original").name == "Far")
+assert(not window.customizationNote.shown, "kept the preview note on the actual member")
 units.party2 = nil
 tick()
 expect(4, 3, "original")
+assert(not window.customizationNote.shown, "the actual model is still visible after the member leaves")
 units.nameplate1 = nil
 open("Unknown", 1, 0, "item:103")
 expect(1, 2, "item:103")
 open("NoCard")
 assert(not scene.shown and window.modelNote.shown)
+assert(not window.customizationNote.shown, "showed a customization note without a model")
 units.player.sex = 3
 units.focus = player("Man", 1, 2)
 open("Offline", 3, 2, "item:104")
@@ -337,6 +343,7 @@ if friend.onLoaded then friend:onLoaded() end
 if stranger.onLoaded then stranger:onLoaded() end
 scene:reset()
 assert(friend.tabard == guild, "lost the correct tabard after seeing a guildmate")
+assert(window.customizationNote.shown, "a matching guild tabard does not guarantee accurate customization")
 assert(#scene.extras == 6, "should need only one spare model during an upgrade")
 before = loads
 units.target = player("Other", 3, 2, "Mountain")
@@ -354,6 +361,7 @@ units.target = player("Sol", 4, 2, guild)
 units.target.tabard = "actual outfit"
 tick()
 assert(expect(4, 2, "original").tabard == "actual outfit", "overrode the actual member")
+assert(not window.customizationNote.shown, "targeting the actual member should hide the preview note")
 
 -- A same-sex preview uses our own crest immediately. For the other sex,
 -- check the rest of the group even when the first matching player is guildless.
