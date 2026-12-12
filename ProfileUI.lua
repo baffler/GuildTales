@@ -44,6 +44,10 @@ local SLOT_ART = {
 }
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local DRESS_ORDER = { 4, 5, 19, 7, 8, 9, 10, 6, 3, 15, 1, 16, 17, 18 }
+-- Forever's two Guild Tabard items and their ItemModifiedAppearance IDs.
+local GUILD_TABARDS = { [5976] = true, [282294] = true }
+local GUILD_TABARD_LOOKS = { [158293] = true, [313087] = true }
+local HIDDEN_TABARD = 83203 -- Hidden Tabard, item 142504
 -- A member without a crew card still has slots to show, all of them empty.
 local NO_CARD = { gear = {}, profs = {} }
 
@@ -89,17 +93,32 @@ local function UnitBody(unit)
     return file, sex, race
 end
 
--- The member always wins, even if we found a stand-in first. Keep looking for
--- them while the profile is open, including on visible nameplates.
+-- A guild tabard takes its crest from the unit, even after Undress. Keep only
+-- our guild's name with the body, so a change of guild invalidates that match.
+local function SourceGuild(unit)
+    if UnitIsInMyGuild then
+        local ok, ours = pcall(UnitIsInMyGuild, unit)
+        if ok and not ns.IsSecret(ours) and ours then return ns.GuildName() end
+    elseif GetGuildInfo then
+        local ok, name = pcall(GetGuildInfo, unit)
+        if ok and not ns.IsSecret(name) and name and name == ns.GuildName() then return name end
+    end
+end
+
+-- Keep looking past a stranger for a guildmate, and past either for the
+-- member's actual character.
 local function FindUnits(name, wantedSex)
-    local other
+    local other, guild
     local function Check(unit, plate)
         if plate then unit = plate.namePlateUnitToken or plate:GetUnit() end
         if not VisiblePlayer(unit) then return end
         if ns.UnitDisplayName(unit) == name then return unit end
-        if wantedSex and not other then
+        if wantedSex and not guild then
             local sex = UnitSex(unit)
-            if not ns.IsSecret(sex) and sex == wantedSex then other = unit end
+            if not ns.IsSecret(sex) and sex == wantedSex then
+                guild = SourceGuild(unit)
+                if guild or not other then other = unit end
+            end
         end
     end
     for _, token in ipairs({ "target", "focus", "mouseover" }) do
@@ -121,7 +140,19 @@ local function FindUnits(name, wantedSex)
             end
         end
     end
-    return nil, other
+    return nil, other, guild
+end
+
+-- A crew card's looks are complete. Only Blizzard's site can omit a visible
+-- slot, in which case we fall back to the equipped item.
+local function SlotLook(card, slot)
+    if card.looks and card.looks[slot] then return card.looks[slot] end
+    if not card.looks or card.source == "api" then return card.gear[slot] end
+end
+
+local function GuildTabard(look)
+    if type(look) == "string" then return GUILD_TABARDS[tonumber(look:match("^item:(%d+)"))] end
+    return GUILD_TABARD_LOOKS[look]
 end
 
 -- Puts one appearance on the model, by the most exact method this client has.
@@ -145,6 +176,24 @@ end
 -- dressing room. Otherwise drawing yourself would erase several cached previews.
 local bodies = {}
 local framing = {}
+local waitingForBody, waitingForCrest
+
+local function TabardHidden(actor)
+    local ok, info = Call(actor, "GetItemTransmogInfo", 19)
+    if not ok or ns.IsSecret(info) then return false end
+    if not info then return true end
+    local id = info.appearanceID
+    return not ns.IsSecret(id) and (id == 0 or id == HIDDEN_TABARD)
+end
+
+-- Skipping slot 19 doesn't remove a tabard supplied by the borrowed model.
+-- A load can finish after switching profiles, so only touch the current preview.
+local function HideBorrowedTabard(actor)
+    if not waitingForCrest or not actor or actor ~= model then return end
+    if not Call(actor, "UndressSlot", 19) or not TabardHidden(actor) then
+        Wear(19, HIDDEN_TABARD)
+    end
+end
 
 local function ShowOnlyCurrent()
     if scene.EnumerateActiveActors then
@@ -165,7 +214,10 @@ local function EnsureScene()
     if not ok or not s or not s.TransitionToModelSceneID or not s.GetPlayerActor then return end
     scene = s
     scene:Hide()
-    Call(scene, "SetResetCallback", ShowOnlyCurrent)
+    Call(scene, "SetResetCallback", function()
+        ShowOnlyCurrent()
+        HideBorrowedTabard(model)
+    end)
     ResetScene()
     if C_ModelInfo and scene.GetActorByTag then
         local _, _, actorIDs = C_ModelInfo.GetModelSceneInfoByID(DRESSING_ROOM_SCENE)
@@ -185,58 +237,69 @@ local function ActorFor(raceFile, sex)
     return ok and actor or nil
 end
 
-local function LoadUnit(actor, unit, customRaceID)
+local function LoadUnit(actor, unit, autoDress, customRaceID)
     if not actor then return false end
     if actor == model then dressed = nil end
     Call(actor, "ClearModel")
-    local ok, result = Call(actor, "SetModelByUnit", unit, false, true, false, true, false, customRaceID)
+    local ok, result = Call(actor, "SetModelByUnit", unit, false, autoDress, false, true, false, customRaceID)
     return ok and not ns.IsSecret(result) and result == true
 end
 
--- Hold on to the loaded actor, never the unit token. A token such as "target"
--- can refer to someone else or disappear before the next profile opens.
-local function Body(race, sex, unit)
+-- Load a guildmate before retiring a stranger's model. One spare actor lets
+-- us keep the old body if the unit disappears or the game rejects the load.
+local spare
+local function Body(race, sex, unit, guild)
     local body = bodies[race]
-    if body and body.sex == sex then return body.actor end
-    if not unit then return end
+    local cached = body and body.sex == sex and body or nil
+    if not unit or (cached and (not guild or cached.guild == guild)) then return cached end
     local file = RaceFile(race)
     local info = file and framing[ActorFor(file, sex)]
-    if not info then return end
-    if not body then
+    if not info then return cached end
+    if not spare then
         local ok, actor = Call(scene, "CreateActor", nil, "ModelSceneActorTemplate")
-        if not ok or not actor then return end
-        body = { actor = actor }
-        bodies[race] = body
+        if not ok or not actor then return cached end
+        Call(actor, "SetOnModelLoadedCallback", HideBorrowedTabard)
+        spare = actor
     end
-    local actor = body.actor
-    actor:Hide()
-    body.sex = nil
-    if LoadUnit(actor, unit, race) and Call(actor, "ApplyFromModelSceneActorInfo", info) then
-        Call(actor, "SetAutoDress", false)
-        Call(actor, "Undress")
-        body.sex = sex
-        return actor
+    spare:Hide()
+    if not LoadUnit(spare, unit, false, race) or not Call(spare, "ApplyFromModelSceneActorInfo", info) then
+        return cached
     end
+    Call(spare, "SetAutoDress", false)
+    Call(spare, "Undress")
+    bodies[race] = { actor = spare, sex = sex, guild = guild }
+    spare = body and body.actor
+    if spare then
+        if model == spare then model, dressed = nil, nil end
+        spare:Hide()
+        Call(spare, "ClearModel")
+    end
+    return bodies[race]
 end
 
--- A mouseover can happen before we have the roster or any cards. Prepare the
--- five playable races on our side once, then stop looking for a source.
+-- A brief mouseover can supply every race. Once prepared, only a guildmate
+-- can improve the set, and only once per guild.
 local RACES = { Alliance = { 1, 3, 4, 7, 95 }, Horde = { 2, 5, 6, 8, 96 } }
-local prepared
+local prepared, preparedGuild
 local function PrepareBodies(unit)
-    if prepared or not ns.db or (InCombatLockdown and InCombatLockdown()) then return end
+    if not ns.db or (InCombatLockdown and InCombatLockdown()) then return end
+    if prepared and preparedGuild == ns.GuildName() then return end
     local ok, visible = pcall(VisiblePlayer, unit)
     if not ok or ns.IsSecret(visible) or not visible then return end
     local _, sex = UnitBody(unit)
     local _, mySex = UnitBody("player")
     if (sex ~= 2 and sex ~= 3) or sex == mySex then return end
+    local guild = SourceGuild(unit)
+    if prepared and not guild then return end
     local races = RACES[UnitFactionGroup("player")]
     if not races or not EnsureScene() then return end
     local complete = true
     for _, race in ipairs(races) do
-        if not Body(race, sex, unit) then complete = false end
+        local body = Body(race, sex, unit, guild)
+        if not body or (guild and body.guild ~= guild) then complete = false end
     end
-    prepared = complete
+    prepared, preparedGuild = complete, guild
+    return true
 end
 
 local function ShowModel(shown, note, hint)
@@ -247,59 +310,69 @@ local function ShowModel(shown, note, hint)
     frame.modelHint:SetText(hint or "")
 end
 
--- A real model stays after the member leaves. A preview can still improve when
--- we see the member or find a body of the right sex, even if the card is unchanged.
-local waitingForBody
+-- The member's real model stays after they leave. A preview can improve even
+-- with the same card when we find a matching body or a guildmate's crest.
 local function Dress(card, name, hasCard)
     if not scene then return end
+    local guild = ns.GuildName()
+    local tabard = GuildTabard(SlotLook(card, 19))
     local parts = { name, card.race or "", card.sex or "" }
+    if tabard then parts[#parts + 1] = guild or "" end
     for _, slot in ipairs(DRESS_ORDER) do
-        parts[#parts + 1] = (card.looks and card.looks[slot]) or card.gear[slot] or ""
+        parts[#parts + 1] = SlotLook(card, slot) or ""
     end
     local signature = table.concat(parts, "|")
-    if signature == dressed and shownReal then return end
+    if signature == dressed then
+        if shownReal then return end
+        -- Equipment can arrive after the model, without changing the card.
+        if waitingForCrest and not TabardHidden(model) then HideBorrowedTabard(model) end
+    end
 
     local _, mySex, myRace = UnitBody("player")
     local raceKnown = type(card.race) == "number" and card.race > 0
     local wanted = raceKnown and (card.sex == 2 or card.sex == 3) and card.sex ~= mySex and card.sex
-    local unit, other
+    local cached = wanted and bodies[card.race]
+    local ready = cached and cached.sex == wanted and cached.guild == guild
+    local unit, other, otherGuild
     if name == ns.player.name then
         unit = "player"
     else
-        unit, other = FindUnits(name, wanted)
+        local looking = signature ~= dressed or waitingForBody or waitingForCrest
+        unit, other, otherGuild = FindUnits(name, looking and not ready and wanted)
     end
 
     if unit then
         local raceFile, sex = UnitBody(unit)
         local actor = ActorFor(raceFile or RaceFile(card.race), sex or card.sex)
-        if LoadUnit(actor, unit) then
+        if LoadUnit(actor, unit, true) then
             if unit ~= "player" then PrepareBodies(unit) end
-            model, dressed, shownReal, waitingForBody = actor, signature, true, false
+            model, dressed, shownReal = actor, signature, true
+            waitingForBody, waitingForCrest = false, false
             ResetScene()
             ShowModel(true)
             return
         end
     end
-    if signature == dressed and not waitingForBody then return end
+    local foundCrest = waitingForCrest and (otherGuild or ready)
+    if signature == dressed and not waitingForBody and not foundCrest then return end
 
-    local actor
+    local actor, sourceGuild
     if wanted then
-        actor = Body(card.race, wanted, other)
-        if other then
-            if actor then
-                PrepareBodies(other)
-            else
-                -- Even a scene without spare actors can use a visible player directly.
-                local direct = ActorFor(RaceFile(card.race), wanted)
-                if LoadUnit(direct, other, card.race) then actor = direct end
-            end
+        local body = Body(card.race, wanted, other, otherGuild)
+        if body then
+            actor, sourceGuild = body.actor, body.guild
+            if other and sourceGuild == otherGuild then PrepareBodies(other) end
+        elseif other then
+            -- Even a scene without spare actors can use a visible player directly.
+            local direct = ActorFor(RaceFile(card.race), wanted)
+            if LoadUnit(direct, other, false, card.race) then actor, sourceGuild = direct, otherGuild end
         end
     end
-    if not actor and signature == dressed then return end
+    if signature == dressed and (not actor or actor == model) then return end
     waitingForBody = wanted and not actor
     if not actor and raceKnown then
         local own = ActorFor(RaceFile(card.race), mySex)
-        if LoadUnit(own, "player", card.race ~= myRace and card.race or nil) then actor = own end
+        if LoadUnit(own, "player", false, card.race ~= myRace and card.race or nil) then actor, sourceGuild = own, guild end
     end
     if not actor then
         dressed, shownReal = nil, false
@@ -312,22 +385,24 @@ local function Dress(card, name, hasCard)
         return
     end
     model, dressed, shownReal = actor, signature, false
+    waitingForCrest = tabard and (not guild or sourceGuild ~= guild)
     ResetScene()
     Call(model, "Undress")
     for _, slot in ipairs(DRESS_ORDER) do
-        local look = card.looks and card.looks[slot]
-        if look then
-            Wear(slot, look)
-        elseif card.gear[slot] and (not card.looks or card.source == "api") then
-            -- A crew card's looks are complete; Blizzard's site can leave a slot out,
-            -- which then shows the item itself.
-            Call(model, "TryOn", card.gear[slot])
+        if slot ~= 19 or not waitingForCrest then
+            local look = SlotLook(card, slot)
+            if type(look) == "number" then Wear(slot, look)
+            elseif look then Call(model, "TryOn", look) end
         end
     end
+    HideBorrowedTabard(model)
 
     local hint
+    local gender = wanted == 3 and "female" or "male"
     if waitingForBody then
-        hint = "Target a nearby " .. (wanted == 3 and "female" or "male") .. " player for a matching body"
+        hint = "To show the correct character model,\ntarget any nearby " .. gender .. " player of any race."
+    elseif waitingForCrest and guild then
+        hint = "Target a " .. gender .. " guildmate of any race for the tabard."
     end
     ShowModel(true, nil, hint)
 end
@@ -766,10 +841,13 @@ local function Build()
     modelNote:Hide()
     frame.modelNote = modelNote
 
-    -- One short line under the weapon slots, clear of the model.
-    local modelHint = doll:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    -- Let the hint grow to two lines. Single-line mode truncates at the newline.
+    local modelHint = doll:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    modelHint:SetTextColor(1, 0.9, 0)
     modelHint:SetPoint("TOP", weapons[2], "BOTTOM", 0, -8)
-    modelHint:SetWordWrap(false)
+    modelHint:SetWidth(340)
+    modelHint:SetJustifyH("CENTER")
+    modelHint:SetWordWrap(true)
     modelHint:Hide()
     frame.modelHint = modelHint
 
@@ -878,9 +956,13 @@ end
 ns.Members.OnChange(function() ProfileUI.Refresh() end)
 ns.Feed.OnChange(function() ProfileUI.Refresh() end)
 ns.Stats.OnChange(function() ProfileUI.Refresh() end)
-ns.On("UPDATE_MOUSEOVER_UNIT", function() PrepareBodies("mouseover") end)
-ns.On("PLAYER_TARGET_CHANGED", function() PrepareBodies("target") end)
-ns.On("NAME_PLATE_UNIT_ADDED", PrepareBodies)
+local function SawPlayer(unit)
+    if PrepareBodies(unit) then Watch() end
+end
+ns.On("UPDATE_MOUSEOVER_UNIT", function() SawPlayer("mouseover") end)
+ns.On("PLAYER_TARGET_CHANGED", function() SawPlayer("target") end)
+ns.On("NAME_PLATE_UNIT_ADDED", SawPlayer)
+ns.On("PLAYER_GUILD_UPDATE", SawPlayer) -- guild information can arrive after the nameplate
 -- An item the game had to fetch has arrived: its quality colour can be drawn now.
 ns.On("GET_ITEM_INFO_RECEIVED", function()
     if not frame or not frame:IsVisible() or not current then return end

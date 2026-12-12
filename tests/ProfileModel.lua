@@ -7,8 +7,8 @@ local members, events = {}, {}
 local secret = {}
 local tick, window, scene
 local loads = 0
-local function player(name, race, sex)
-    return { name = name, race = race, sex = sex }
+local function player(name, race, sex, guild)
+    return { name = name, race = race, sex = sex, guild = guild }
 end
 function UnitExists(u) return units[u] ~= nil end
 function UnitIsVisible(u) return not units[u].hidden end
@@ -16,6 +16,10 @@ function UnitIsPlayer(u) return not units[u].npc end
 function UnitSex(u) return units[u].sex end
 function UnitRace(u) return "", tostring(units[u].race), units[u].race end
 function UnitFactionGroup() return units.player.faction or "Alliance" end
+function UnitIsInMyGuild(u)
+    if units[u].guild == secret then return secret end
+    return units.player.guild ~= nil and units[u].guild == units.player.guild
+end
 C_CreatureInfo = { GetRaceInfo = function(id) return { clientFileString = tostring(id) } end }
 C_Secrets = { ShouldUnitIdentityBeSecret = function(u) return units[u].restricted end }
 C_NamePlate = { GetNamePlates = function() return { { GetUnit = function() return "nameplate1" end } } end }
@@ -23,19 +27,38 @@ C_Timer = { NewTicker = function(_, fn) tick = fn return { Cancel = noop } end }
 
 local actor = {}
 function actor:ClearModel() self.sex, self.gear = nil, nil end
-function actor:SetModelByUnit(unit, _, _, _, _, _, race)
+function actor:SetModelByUnit(unit, _, autoDress, _, _, _, race)
     local body = assert(units[unit])
     loads = loads + 1
     if body.failed then return false end
     self.name, self.race, self.sex = body.name, race or body.race, body.sex
-    self.gear = "original"
+    self.autoDress, self.guild = autoDress, body.guild
+    self.gear = autoDress and "original" or nil
+    self.tabard = autoDress and body.tabard or nil
     return true
 end
-function actor:Undress() self.gear = nil end
-function actor:TryOn(item) self.gear = item end
+function actor:SetOnModelLoadedCallback(fn) self.onLoaded = fn end
+function actor:Undress() self.gear, self.tabard = nil, nil end
+function actor:UndressSlot(slot)
+    if slot == 19 then self.tabard = nil end
+end
+function actor:GetItemTransmogInfo(slot)
+    if slot == 19 and self.tabard then
+        return { appearanceID = type(self.tabard) == "number" and self.tabard or 158293 }
+    end
+end
+function actor:TryOn(item)
+    local id = item:match("^item:(%d+)")
+    if id == "5976" or id == "282294" then self.tabard = self.guild or "gray"
+    else self.gear = item end
+end
 ItemUtil = { CreateItemTransmogInfo = function(id) return { appearanceID = id } end }
 function actor:SetItemTransmogInfo(info, slot)
     if slot == 5 then self.gear = info.appearanceID end
+    if slot == 19 then
+        local guildTabard = info.appearanceID == 158293 or info.appearanceID == 313087
+        self.tabard = guildTabard and (self.guild or "gray") or info.appearanceID
+    end
 end
 function actor:Show() self.shown = true end
 function actor:Hide() self.shown = false end
@@ -62,6 +85,7 @@ widget.IsShown = widget.IsVisible
 function widget:Hide() self.shown = false end
 function widget:SetShown(shown) self.shown = shown end
 function widget:SetText(text) self.text = text end
+function widget:SetWordWrap(enabled) self.wordWrap = enabled end
 function widget:SetScript(script, fn) self[script] = fn end
 function widget:Show() self.shown = true self:OnShow() end
 function widget:GetActorByTag(key)
@@ -104,13 +128,13 @@ local ns = {
     UnitDisplayName = function(u) return units[u].name end,
     Members = { Get = function(n) return members[n] end, OnChange = noop },
     Stats = { BOARDS = {}, OnChange = noop },
-    Feed = { OnChange = noop, Bundle = function(t) return t end },
+    Feed = { OnChange = noop, Bundle = function(t) return t end, Ago = function() return "today" end },
     Skin = { Card = frame, Ground = frame, Button = frame, Window = function()
         window = frame()
         window.shown = false
         return window
     end },
-    GuildName = noop, ClassHex = function() return "ffffffff" end, Crew = { Share = noop },
+    GuildName = function() return units.player.guild end, ClassHex = function() return "ffffffff" end, Crew = { Share = noop },
 }
 assert(loadfile("ProfileUI.lua"))("GuildTales", ns)
 local function open(name, race, sex, gear)
@@ -131,7 +155,10 @@ local function expect(race, sex, gear, hint)
     assert(visible.sex == sex, ("expected sex %d, got %d from %s"):format(sex, visible.sex, visible.name))
     assert(visible.tag == tag(race, sex) and visible.race == race, "wrong framing or race")
     assert(visible.gear == gear, "wrong outfit")
-    assert(window.modelHint.shown == (hint or false), "misleading gender hint")
+    assert(window.modelHint.shown == (hint or false), "misleading model hint")
+    if hint and window.modelHint.text:find("\n") then
+        assert(window.modelHint.wordWrap == true, "single-line mode cuts off the targeting instruction")
+    end
     return visible
 end
 
@@ -174,6 +201,7 @@ units.party1 = player("Restricted", 4, 3)
 units.party1.restricted = true
 open("Far", 4, 3, "item:102")
 expect(4, 2, "item:102", true)
+assert(window.modelHint.text == "To show the correct character model,\ntarget any nearby female player of any race.")
 before = loads
 tick()
 assert(loads == before, "reloaded an unchanged fallback")
@@ -257,4 +285,128 @@ for _, race in ipairs({ 2, 5, 6, 8, 96 }) do
     expect(race, 3, "item:" .. race)
 end
 assert(loads == before, "switching races reloaded the source")
+
+-- Any race and guild work for the body. Only the tabard needs a guildmate.
+local guild = "Lobster"
+units = { player = player("Me", 95, 3, guild) }
+ns.player = units.player
+assert(loadfile("ProfileUI.lua"))("GuildTales", ns)
+local card = { race = 1, sex = 2, gear = { [5] = "item:203", [19] = "item:5976:::::::::::14" },
+    looks = { [19] = 158293 }, source = "api" }
+members.Sol = { name = "Sol", card = card }
+ns.ProfileUI.Show("Sol")
+expect(1, 3, "item:203", true)
+assert(window.modelHint.text == "To show the correct character model,\ntarget any nearby male player of any race.")
+units.target = player("Other", 4, 2, "Mountain")
+units.target.tabard = "Mountain"
+events.PLAYER_TARGET_CHANGED()
+units.target = nil
+local stranger = expect(1, 2, "item:203", true)
+assert(not stranger.tabard and window.modelHint.text:find("male guildmate of any race"), "showed a stranger's crest")
+assert(stranger.autoDress == false, "requested the stranger's outfit when loading the body")
+-- A borrowed outfit can finish loading after the card has already been dressed.
+stranger.tabard = "Mountain"
+if stranger.onLoaded then stranger:onLoaded() end
+assert(not stranger.tabard, "borrowed tabard remained visible when the model loaded")
+stranger.tabard = "Mountain"
+scene:reset()
+assert(not stranger.tabard, "camera reset restored the stranger's tabard")
+stranger.tabard = "Mountain"
+before = loads
+tick()
+assert(not expect(1, 2, "item:203", true).tabard, "stranger's tabard visible alongside the guildmate hint")
+assert(loads == before, "reloaded the body to hide a tabard")
+-- Even a client that silently ignores UndressSlot can apply Hidden Tabard.
+stranger.UndressSlot, stranger.tabard = noop, "Mountain"
+tick()
+assert(stranger.tabard == 83203, "failed to mask a tabard the client would not remove")
+stranger.UndressSlot = nil
+units.mouseover = player("Unknown", 3, 2, secret)
+events.UPDATE_MOUSEOVER_UNIT()
+assert(expect(1, 2, "item:203", true) == stranger, "accepted a secret guild")
+units.mouseover = player("Friend", 4, 2, guild)
+units.mouseover.failed = true
+events.UPDATE_MOUSEOVER_UNIT()
+assert(expect(1, 2, "item:203", true) == stranger, "a failed upgrade cleared the working preview")
+units.mouseover.failed = nil
+events.UPDATE_MOUSEOVER_UNIT()
+units.mouseover = nil
+tick()
+local friend = expect(1, 2, "item:203")
+if friend.onLoaded then friend:onLoaded() end
+if stranger.onLoaded then stranger:onLoaded() end
+scene:reset()
+assert(friend.tabard == guild, "lost the correct tabard after seeing a guildmate")
+assert(#scene.extras == 6, "should need only one spare model during an upgrade")
+before = loads
+units.target = player("Other", 3, 2, "Mountain")
+events.PLAYER_TARGET_CHANGED()
+open("Me")
+card.race, card.looks = 4, {}
+ns.ProfileUI.Show("Sol")
+assert(expect(4, 2, "item:203").tabard == guild, "item-only tabard on another race lost the crest")
+for i = 1, 21 do tick() end
+assert(loads == before + 1, "reloaded a guildmate or replaced them with a stranger")
+card.looks[19] = 83203
+tick()
+assert(expect(4, 2, "item:203").tabard == 83203, "overrode the member's transmog")
+units.target = player("Sol", 4, 2, guild)
+units.target.tabard = "actual outfit"
+tick()
+assert(expect(4, 2, "original").tabard == "actual outfit", "overrode the actual member")
+
+-- A same-sex preview uses our own crest immediately. For the other sex,
+-- check the rest of the group even when the first matching player is guildless.
+units = { player = player("Me", 95, 3, guild), target = player("Stranger", 4, 2) }
+ns.player = units.player
+assert(loadfile("ProfileUI.lua"))("GuildTales", ns)
+card.sex, card.looks = 3, { [19] = 158293 }
+ns.ProfileUI.Show("Sol")
+assert(expect(4, 3, "item:203").tabard == guild)
+card.sex, card.looks = 2, { [19] = 313087 }
+tick()
+assert(not expect(4, 2, "item:203", true).tabard, "rendered a gray guild tabard")
+card.looks[19] = 83203
+tick()
+assert(expect(4, 2, "item:203").tabard == 83203, "suppressed a different look on a borrowed model")
+card.gear[19], card.looks = "item:282294", {}
+tick()
+assert(not expect(4, 2, "item:203", true).tabard)
+units.party1 = player("Friend", 7, 2, guild)
+tick()
+assert(expect(4, 2, "item:203").tabard == guild, "missed a party member behind a stranger")
+units.party1 = nil
+card.source, card.looks = nil, { [5] = 102 }
+tick()
+assert(not expect(4, 2, 102).tabard, "unhid the guild tabard on a complete outfit")
+card.looks[19] = 158293
+units.player.guild = "Another"
+tick()
+assert(not expect(4, 2, 102, true).tabard, "used a previous guild's crest")
+units.nameplate1 = player("New guildmate", 7, 2)
+events.NAME_PLATE_UNIT_ADDED("nameplate1")
+units.nameplate1.guild = "Another"
+events.PLAYER_GUILD_UPDATE("nameplate1")
+units.nameplate1 = nil
+assert(expect(4, 2, 102).tabard == "Another")
+
+-- On clients without extra actors the live stand-in can still improve.
+widget.CreateActor = function() return nil end
+units = { player = player("Me", 95, 3, guild), target = player("Other", 7, 2, "Mountain") }
+units.target.tabard = "Mountain"
+ns.player = units.player
+assert(loadfile("ProfileUI.lua"))("GuildTales", ns)
+ns.ProfileUI.Show("Sol")
+local direct = expect(4, 2, 102, true)
+assert(not direct.tabard and direct.autoDress == false)
+direct.tabard = "Mountain"
+tick()
+assert(not direct.tabard, "live stand-in kept a stranger's tabard")
+units.target = player("Friend", 7, 2, guild)
+events.PLAYER_TARGET_CHANGED()
+tick()
+assert(expect(4, 2, 102).tabard == guild, "did not upgrade a live stand-in")
+before = loads
+tick()
+assert(loads == before, "reloaded an unchanged live stand-in")
 print("Profile model checks passed")

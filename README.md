@@ -38,9 +38,11 @@ sense for a smaller guild like ours.
   the addon. Alts can be listed under their main. The guild's crest, message of the day
   and links sit at the top.
 - **Profiles.** A member's gear, a 3D preview, their professions, trophies and latest
-  tales. The preview shows their gear on a model of their race and gender. If you see
-  a prompt under the model, target any nearby player of the indicated gender.
-  Guild Tales can reuse that body until you log out or reload. Face and hair may
+  tales. The preview shows their gear on a model of their race and gender. If there's
+  a prompt under the model, target or mouse over a nearby player of the indicated
+  gender. For a guild tabard, use a guildmate of that gender and any race. The
+  preview leaves the tabard off a stranger's model to avoid showing the wrong crest.
+  Guild Tales can reuse the model until you log out or reload. Face and hair may
   differ until the member is nearby and the game can show their real character.
 - **Crafting.** The guild's professions ranked by skill, every recipe the guild knows and
   who can make it, online members first. Click a recipe to whisper a crafter.
