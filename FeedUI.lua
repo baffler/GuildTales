@@ -20,6 +20,7 @@ local AWAY_LINE_H = 18  -- one kind of change in the away panel
 local AWAY_LINES = 4    -- joined, left, changed rank, back: level-ups are in the list instead
 local AWAY_INLINE = 6   -- names on a line before "and 4 more"; the tooltip has them all
 local AWAY_TIP = 30     -- and the most a tooltip lists
+local BUNDLE_TIP = 20 -- how many different items a bundle's tooltip names
 
 local KINDS = {
     { label = "All" },
@@ -63,9 +64,27 @@ function FeedUI.AwaySpan(tale, joiner)
     return date(fmt, from) .. (joiner or " to ") .. date(fmt, to)
 end
 
+-- A bundle's tooltip: everything in it.
+local function BundleEnter(row, bundle)
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:SetText(bundle.who .. (bundle.crafted and " crafted " or " landed ") .. #bundle.bundle .. " items", 1, 1, 1)
+    local list = ns.Feed.BundleItems(bundle)
+    for i = 1, math.min(#list, BUNDLE_TIP) do
+        GameTooltip:AddLine(ns.Feed.ItemLink(list[i].tale) .. (list[i].count > 1 and (" x" .. list[i].count) or ""), 1, 1, 1)
+    end
+    if #list > BUNDLE_TIP then GameTooltip:AddLine("and " .. (#list - BUNDLE_TIP) .. " more", 0.6, 0.6, 0.6) end
+    GameTooltip:AddLine(date("%A %H:%M", bundle.t or 0), 0.6, 0.6, 0.6)
+    if #bundle.cheers > 0 then
+        GameTooltip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(bundle.cheers, ", "), 0.31, 0.76, 0.97, true)
+    end
+    GameTooltip:AddLine(ns.Feed.IsOpened(bundle) and "Click to fold them up again" or "Click to list each one", 0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end
+
 local function RowEnter(row)
     local tale = row.tale
     if not tale then return end
+    if tale.bundle then return BundleEnter(row, tale) end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     local shown = false
     if tale.kind == "loot" and tale.item then
@@ -136,6 +155,15 @@ end
 local function RowClick(row, button)
     local tale = row.tale
     if not tale then return end
+    if tale.bundle then
+        -- Linking and removing are done on the tales in it, one at a time.
+        Skin.Sound()
+        ns.Feed.ToggleBundle(tale)
+        FeedUI.Refresh()
+        ns.GuildTab.Refresh()
+        if row.tale and row.tale.bundle then BundleEnter(row, row.tale) end
+        return
+    end
     if button == "RightButton" then
         if tale.id then AskRemove(tale) end
         return
@@ -211,9 +239,11 @@ local function NewRow(parent, index)
 end
 
 -- `clock` shows the time of day ("21:14") instead of how long ago, for tales listed
--- under a day's heading.
-local function FillRow(row, tale, clock)
+-- under a day's heading. `inside` sets the row in a little, for a tale listed under its
+-- opened bundle.
+local function FillRow(row, tale, clock, inside)
     row.tale = tale
+    row.icon:SetPoint("LEFT", row, "LEFT", inside and 30 or 6, 0)
     row.icon:SetIcon(ns.Feed.Icon(tale))
     -- Loot gets its quality colour around the icon, as in your bags.
     local quality = tale.kind == "loot" and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[tale.q or 1]
@@ -288,8 +318,8 @@ local function Gather()
     local today, yesterday = DayKey(time()), DayKey(time() - 86400)
     local feed = ns.db.feed
     local lastDay, heading
-    local tales = 0
     local guildPage = page == "guild"
+    local found = {}
     for i = 1, #feed do
         local tale = feed[i]
         local wanted
@@ -298,25 +328,29 @@ local function Gather()
         else
             wanted = ns.Feed.Visible(tale, filterKind) and not ns.Feed.IsGuildNews(tale)
         end
-        if wanted and Matches(tale, needle) then
-            -- Changes found at login get a heading of their own instead of a day's: when
-            -- each happened isn't known, only the span between the two sessions.
-            local day = type(tale.away) == "number" and ("away" .. tale.away .. ":" .. (tale.t or 0)) or DayKey(tale.t)
-            if day ~= lastDay then
-                lastDay = day
-                if type(tale.away) == "number" then
-                    heading = { header = "While you were away  |cff808080" .. FeedUI.AwaySpan(tale) .. "|r", count = 0 }
-                else
-                    heading = { header = DayName(day, tale.t, today, yesterday), count = 0 }
-                end
-                items[#items + 1] = heading
-            end
-            heading.count = heading.count + 1
-            items[#items + 1] = { tale = tale, stripe = heading.count % 2 == 0, clock = DayKey(tale.t) ~= today }
-            tales = tales + 1
-        end
+        if wanted and Matches(tale, needle) then found[#found + 1] = tale end
     end
-    return tales
+
+    local shown, inside = ns.Feed.Bundle(found, true)
+    for _, tale in ipairs(shown) do
+        -- Changes found at login get a heading of their own instead of a day's: when
+        -- each happened isn't known, only the span between the two sessions.
+        local day = type(tale.away) == "number" and ("away" .. tale.away .. ":" .. (tale.t or 0)) or DayKey(tale.t)
+        if day ~= lastDay then
+            lastDay = day
+            if type(tale.away) == "number" then
+                heading = { header = "While you were away  |cff808080" .. FeedUI.AwaySpan(tale) .. "|r", count = 0, rows = 0 }
+            else
+                heading = { header = DayName(day, tale.t, today, yesterday), count = 0, rows = 0 }
+            end
+            items[#items + 1] = heading
+        end
+        -- The count is of tales, so a bundle counts for all of its own.
+        if not inside[tale] then heading.count = heading.count + (tale.bundle and #tale.bundle or 1) end
+        heading.rows = heading.rows + 1
+        items[#items + 1] = { tale = tale, stripe = heading.rows % 2 == 0, clock = DayKey(tale.t) ~= today, inside = inside[tale] }
+    end
+    return #found
 end
 
 local function ItemHeight(item)
@@ -363,7 +397,7 @@ local function FillSlot(slot, item)
         slot.dayCount:SetText(item.count == 1 and ("1 " .. noun) or (item.count .. " " .. noun .. "s"))
     else
         slot.stripe:SetShown(item.stripe)
-        FillRow(slot.taleRow, item.tale, item.clock)
+        FillRow(slot.taleRow, item.tale, item.clock, item.inside)
     end
 end
 

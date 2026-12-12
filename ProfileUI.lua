@@ -483,13 +483,13 @@ local function FillLately(name, room)
     for i = 1, math.min(#places, 2) do
         lines[#lines + 1] = "|cffffd100#" .. places[i].place .. "|r " .. places[i].title
     end
-    local feed = ns.db.feed
-    for i = 1, #feed do
+    local tales = {}
+    for _, tale in ipairs(ns.db.feed) do
+        if tale.who == name and not tale.sample and ns.Feed.Visible(tale, nil) then tales[#tales + 1] = tale end
+    end
+    for _, tale in ipairs((ns.Feed.Bundle(tales))) do
         if #lines >= LATELY_LINES then break end
-        local tale = feed[i]
-        if tale.who == name and not tale.sample and ns.Feed.Visible(tale, nil) then
-            lines[#lines + 1] = ns.Feed.Describe(tale) .. "  |cff808080" .. ns.Feed.Ago(tale.t) .. "|r"
-        end
+        lines[#lines + 1] = ns.Feed.Describe(tale) .. "  |cff808080" .. ns.Feed.Ago(tale.t) .. "|r"
     end
 
     local fits = math.floor((room - 40) / 17)

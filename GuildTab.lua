@@ -45,6 +45,7 @@ local CONTENT_KEYS = {
 local tab, panel
 local hidden = {} -- [frame] = its key on CommunitiesFrame, while the panel hides it
 local visible = {}
+local inside = {} -- [tale] = true for a tale listed under its opened bundle
 local ticker
 
 local function Communities()
@@ -237,7 +238,9 @@ function GuildTab.Refresh()
         -- Members' tales only: the guild window has its own news of who joined and left.
         if ns.Feed.Visible(feed[i], nil) and not ns.Feed.IsGuildNews(feed[i]) then visible[#visible + 1] = feed[i] end
     end
-    panel.list:SetItems(visible)
+    local shown
+    shown, inside = ns.Feed.Bundle(visible, true)
+    panel.list:SetItems(shown)
 
     local crew = #ns.Comms.Peers()
     panel.subtitle:SetText(ns.Members.FeedName() .. "  -  online with Guild Tales: " .. (crew + 1))
@@ -334,7 +337,7 @@ local function BuildPanel(cf)
 
     -- The same rows and scrolling list as the Daily Catch page.
     local list = Skin.List(p, ns.FeedUI.ROW_H, ns.FeedUI.NewRow, function(row, tale)
-        ns.FeedUI.FillRow(row, tale)
+        ns.FeedUI.FillRow(row, tale, nil, inside[tale])
     end)
     list:SetPoint("TOPLEFT", p, "TOPLEFT", PAD - 4, -(PAD + HEADER_H + 8))
     list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -(PAD - 4), PAD - 4)

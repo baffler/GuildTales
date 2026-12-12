@@ -94,13 +94,12 @@ function Toast.Show(icon, text, onClick)
     waiting[#waiting + 1] = { icon = icon, text = text, onClick = onClick }
 end
 
+ns.Feed.OnAlert(function(tale)
+    if ns.Feed.Alerts(tale) then Toast.Show(ns.Feed.Icon(tale), ns.Feed.Line(tale)) end
+end)
+
 ns.Feed.OnChange(function(tale, reason, quiet, name)
-    if not tale or quiet or tale.sample then return end
-    if reason == "add" then
-        if tale.own or not ns.Feed.Visible(tale, nil) then return end
-        if ns.Feed.Alerts(tale) then Toast.Show(ns.Feed.Icon(tale), ns.Feed.Line(tale)) end
-    elseif reason == "cheer" then
-        if not tale.own or name == ns.player.name then return end
-        Toast.Show(ns.Feed.Icon(tale), ns.Feed.CheerLine(name, tale))
-    end
+    if reason ~= "cheer" or not tale or quiet or tale.sample then return end
+    if not tale.own or name == ns.player.name then return end
+    Toast.Show(ns.Feed.Icon(tale), ns.Feed.CheerLine(name, tale))
 end)
