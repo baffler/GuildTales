@@ -19,12 +19,14 @@ sense for a smaller guild like ours.
 ## Features
 
 - **Guild News.** A feed of tales: rare or better loot, every level-up, professions
-  (Fishing included) reaching 75, 150, 225 and 300, and Legacy challenges. Search it by
-  member, item or profession, filter it by kind and loot quality, hover a loot tale for
-  the item and shift-click to link it. Guildmates can cheer a tale with **Grats!**
+  (Fishing included) reaching 75, 150, 225 and 300, and Legacy challenges. Search by
+  member, item or profession and filter by kind and loot quality. Hover over a loot
+  row to see the item. **Shift-click** to link it in an open chat box or **Ctrl-click**
+  to try it on in the dressing room. Guildmates can cheer a tale with **Grats!**
   Three or more rare items in quick succession share one line. For example, if a
-  guildmate loots three items, you'll see the newest one and **+2 more**. Click the
-  row to see all three, then **Hide items** to fold the list back up.
+  guildmate loots three items, you'll see the newest one and **+2 more**. Both shortcuts
+  work on that newest item. Click the row to pick from all three, then **Hide items**
+  to fold the list back up.
   Epics always get their own line, and Craftsman's Writs are left out.
 - **Catch-up.** Log in and a guildmate who is online fills in the tales you missed, up to
   a week back.

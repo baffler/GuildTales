@@ -15,6 +15,7 @@
 --
 -- The Crafting page shows the item a recipe makes through Tooltips.ShowItem, which
 -- puts the page's own lines (reagents, crafters) under it in place of this one.
+-- Guild News keeps the usual crafters and adds the tale's details and shortcuts.
 local ADDON, ns = ...
 
 local Tooltips = {}
@@ -29,7 +30,7 @@ local hooked = false
 local broken = false -- an error here would come back on every item the mouse crosses
 local resets = {}    -- [tooltip] = true where the line's mark is cleared with the tooltip
 local done = {}      -- [tooltip] = true once the line is on what it shows now
-local extras = {}    -- [tooltip] = { owner =, add =, added = }: see Tooltips.ShowItem
+local extras = {}    -- [tooltip] = the page's lines to restore on every item refresh
 
 -- "Annie, Bo +3" from a recipe's crafters.
 local function Names(crafters)
@@ -111,17 +112,7 @@ local function ExtraFor(tooltip)
     return extra
 end
 
-local function OnItem(tooltip, data)
-    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
-    if done[tooltip] then return end -- a recipe's tooltip is filled in twice
-    local extra = ExtraFor(tooltip)
-    if extra then
-        -- A page's own item: its lines instead of the crafters line, whatever the setting.
-        if resets[tooltip] then done[tooltip] = true end
-        extra.added = true
-        extra.add(tooltip)
-        return
-    end
+local function AddCrafters(tooltip, data)
     if not ns.settings or not ns.settings.craftTips then return end
     if InCombatLockdown and InCombatLockdown() then return end
     if not ns.db or not ns.GuildName() then return end
@@ -134,6 +125,18 @@ local function OnItem(tooltip, data)
     tooltip:AddLine(names, 1, 1, 1)
 end
 
+local function OnItem(tooltip, data)
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    if done[tooltip] then return end -- a recipe's tooltip is filled in twice
+    local extra = ExtraFor(tooltip)
+    if not extra or extra.keepCrafters then AddCrafters(tooltip, data) end
+    if extra then
+        if resets[tooltip] then done[tooltip] = true end
+        extra.added = true
+        extra.add(tooltip)
+    end
+end
+
 local function Safely(tooltip, data)
     if broken then return end
     local ok, err = pcall(OnItem, tooltip, data)
@@ -143,17 +146,19 @@ local function Safely(tooltip, data)
     end
 end
 
--- Shows the item with this number on `tooltip`, which `owner` has just taken with
+-- Shows an item by number or full item string on `tooltip`, which `owner` has taken with
 -- SetOwner, and runs add(tooltip) to put lines of the page's own under it. The game
 -- fills an item's tooltip in again once the item's data arrives, wiping what was added,
 -- so add runs each time it does, until the tooltip is hidden or taken by something
--- else. false, with nothing shown, when the tooltip can't show items by number.
-function Tooltips.ShowItem(tooltip, owner, itemId, add)
-    if not tooltip.SetItemByID then return false end
-    local extra = { owner = owner, add = add, added = false }
+-- else. Returns false when the tooltip can't show the item.
+function Tooltips.ShowItem(tooltip, owner, item, add, keepCrafters)
+    local setItem = tooltip.SetItemByID
+    if type(item) == "string" then setItem = tooltip.SetHyperlink end
+    if not setItem then return false end
+    local extra = { owner = owner, add = add, added = false, keepCrafters = keepCrafters }
     extras[tooltip] = extra
     done[tooltip] = nil
-    if not pcall(tooltip.SetItemByID, tooltip, itemId) then
+    if not pcall(setItem, tooltip, item) then
         extras[tooltip] = nil
         return false
     end

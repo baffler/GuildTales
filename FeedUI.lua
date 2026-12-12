@@ -83,6 +83,22 @@ local function BundleTitle(bundle)
         .. (bundle.crafted and " crafted " or " landed ") .. #bundle.bundle .. " items"
 end
 
+local KEY_NAMES = { SHIFT = "Shift", CTRL = "Ctrl", ALT = "Alt" }
+local function ClickKey(action, fallback)
+    local binding = GetModifiedClick and GetModifiedClick(action)
+    if type(binding) ~= "string" or ns.IsSecret(binding) then return fallback end
+    local key = binding:upper():match("^%a+") -- just the modifier, without a mouse button
+    if key == "NONE" then return nil end
+    return KEY_NAMES[key] or fallback
+end
+
+local function ItemClickHint(tip, bundle)
+    local chat = ClickKey("CHATLINK", "Shift")
+    local dress = ClickKey("DRESSUP", "Ctrl")
+    if chat then tip:AddLine(chat .. "-click to link " .. (bundle and "the newest item" or "in chat"), 0.5, 0.5, 0.5) end
+    if dress then tip:AddLine(dress .. "-click to try it on", 0.5, 0.5, 0.5) end
+end
+
 -- A bundle's tooltip: everything in it.
 local function BundleEnter(row, bundle)
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -96,8 +112,27 @@ local function BundleEnter(row, bundle)
     if #bundle.cheers > 0 then
         GameTooltip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(bundle.cheers, ", "), 0.31, 0.76, 0.97, true)
     end
-    GameTooltip:AddLine(ns.Feed.IsOpened(bundle) and "Click to hide items" or "Click to show all items", 1, 0.82, 0)
+    local open = ns.Feed.IsOpened(bundle)
+    if not open then ItemClickHint(GameTooltip, bundle) end
+    GameTooltip:AddLine(open and "Click to hide items" or "Click to show all items", 1, 0.82, 0)
     GameTooltip:Show()
+end
+
+local function TaleLines(tip, tale)
+    if type(tale.away) == "number" then
+        -- Found at login: all that's known is that it happened between the two sessions.
+        tip:AddLine("Happened while you were away, some time between " .. FeedUI.AwaySpan(tale, " and "), 0.56, 0.72, 0.87, true)
+    else
+        tip:AddLine(LocalTime(tale.t, "%A"), 0.6, 0.6, 0.6)
+    end
+    if type(tale.cheers) == "table" and #tale.cheers > 0 then
+        tip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(tale.cheers, ", "), 0.31, 0.76, 0.97, true)
+    end
+    if tale.test then tip:AddLine("A test tale: it goes away at your next reload.", 0.5, 0.5, 0.5, true) end
+    if tale.seen then tip:AddLine("Seen on the guild roster", 0.5, 0.5, 0.5) end
+    if tale.kind == "loot" and tale.item then ItemClickHint(tip) end
+    if not tale.sample and not tale.test then tip:AddLine("Click for their profile", 0.5, 0.5, 0.5) end
+    tip:AddLine(ns.Mod.IsOfficer() and not tale.sample and not tale.test and "Right-click to remove for everyone" or "Right-click to remove", 0.5, 0.5, 0.5)
 end
 
 local function RowEnter(row)
@@ -105,31 +140,19 @@ local function RowEnter(row)
     if not tale then return end
     if tale.bundle then return BundleEnter(row, tale) end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    local shown = false
-    if tale.kind == "loot" and tale.item then
-        shown = pcall(GameTooltip.SetHyperlink, GameTooltip, tale.item)
+    if tale.kind == "loot" and tale.item and ns.Tooltips.ShowItem(GameTooltip, row, tale.item, function(tip)
+        if row.tale == tale then TaleLines(tip, tale) end
+    end, true) then
+        return
     end
-    if not shown then
-        GameTooltip:SetText(tale.who, 1, 1, 1)
-        GameTooltip:AddLine(ns.Feed.Describe(tale), 1, 0.82, 0, true)
-    end
-    if type(tale.away) == "number" then
-        -- Found at login: all that's known is that it happened between the two sessions.
-        GameTooltip:AddLine("Happened while you were away, some time between " .. FeedUI.AwaySpan(tale, " and "), 0.56, 0.72, 0.87, true)
-    else
-        GameTooltip:AddLine(LocalTime(tale.t, "%A"), 0.6, 0.6, 0.6)
-    end
-    if type(tale.cheers) == "table" and #tale.cheers > 0 then
-        GameTooltip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(tale.cheers, ", "), 0.31, 0.76, 0.97, true)
-    end
-    if tale.test then GameTooltip:AddLine("A test tale: it goes away at your next reload.", 0.5, 0.5, 0.5, true) end
-    if tale.seen then GameTooltip:AddLine("Seen on the guild roster", 0.5, 0.5, 0.5) end
-    if not tale.sample and not tale.test then GameTooltip:AddLine("Click for their profile", 0.5, 0.5, 0.5) end
-    GameTooltip:AddLine(ns.Mod.IsOfficer() and not tale.sample and not tale.test and "Right-click to remove for everyone" or "Right-click to remove", 0.5, 0.5, 0.5)
+    GameTooltip:SetText(tale.who, 1, 1, 1)
+    GameTooltip:AddLine(ns.Feed.Describe(tale), 1, 0.82, 0, true)
+    TaleLines(GameTooltip, tale)
     GameTooltip:Show()
 end
 
 local function RowLeave()
+    ns.Tooltips.Release(GameTooltip)
     GameTooltip:Hide()
 end
 
@@ -170,12 +193,37 @@ local function AskRemove(tale)
     StaticPopup_Show("GUILDTALES_REMOVE_TALE", ns.Feed.Line(tale), nil, tale.id)
 end
 
--- Shift-click a loot tale to put the item link in an open chat box.
+-- Consume the shortcut even if chat is closed or the item can't be tried on.
+local function ModifiedLootClick(tale)
+    if tale.kind ~= "loot" or not tale.item then return false end
+    -- A folded bundle shows its newest item. Once open, only its individual rows show items.
+    if tale.bundle and ns.Feed.IsOpened(tale) then return false end
+
+    local chat, dress
+    if IsModifiedClick then
+        chat, dress = IsModifiedClick("CHATLINK"), IsModifiedClick("DRESSUP")
+    else
+        chat = IsShiftKeyDown and IsShiftKeyDown()
+        dress = IsControlKeyDown and IsControlKeyDown()
+    end
+    if not (chat or dress) then return false end
+
+    local link = ns.Feed.ItemLink(tale)
+    if HandleModifiedItemClick and pcall(HandleModifiedItemClick, link) then return true end
+    if chat then
+        local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+        if insert then pcall(insert, link) end
+    elseif DressUpLink then
+        pcall(DressUpLink, link)
+    end
+    return true
+end
+
 local function RowClick(row, button)
     local tale = row.tale
     if not tale then return end
+    if button == "LeftButton" and ModifiedLootClick(tale) then return end
     if tale.bundle then
-        -- Linking and removing are done on the tales in it, one at a time.
         Skin.Sound()
         ns.Feed.ToggleBundle(tale)
         FeedUI.Refresh()
@@ -187,19 +235,10 @@ local function RowClick(row, button)
         if tale.id then AskRemove(tale) end
         return
     end
-    if not (tale.kind == "loot" and IsShiftKeyDown and IsShiftKeyDown()) then
-        -- A plain click opens the profile of whoever the tale is about.
-        if not tale.sample and not tale.test then
-            Skin.Sound()
-            ns.ProfileUI.Show(tale.who)
-        end
-        return
-    end
-    local link = ns.Feed.ItemLink(tale)
-    if ChatFrameUtil and ChatFrameUtil.InsertLink then
-        pcall(ChatFrameUtil.InsertLink, link)
-    elseif ChatEdit_InsertLink then
-        pcall(ChatEdit_InsertLink, link)
+    -- A plain click opens the profile of whoever the tale is about.
+    if not tale.sample and not tale.test then
+        Skin.Sound()
+        ns.ProfileUI.Show(tale.who)
     end
 end
 
