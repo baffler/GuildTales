@@ -10,13 +10,18 @@ ns.SettingsUI = SettingsUI
 local Skin = ns.Skin
 
 local COLUMN_W = 600
-local ROW_H = 42
+local ROW_H = 40
 local HEAD_H = 34 -- a card's heading
 local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.8, 2.0, 0.05
 
 local LOOT = {
     { key = 3, label = "Rare and better" },
     { key = 4, label = "Epic and better" },
+}
+
+local TIME_FORMATS = {
+    { key = 12, label = "12-hour (3:45 PM)" },
+    { key = 24, label = "24-hour (15:45)" },
 }
 
 local PAGES = {
@@ -350,7 +355,7 @@ function SettingsUI.Build(parent)
     AddToggle(login, "While you were away", "Sum up who levelled, joined, left or changed rank since you last played", "awaySummary")
 
     -- One card for both, so the page fits the window.
-    local feed = NewGroup(general, button, "Feed and roster", 3)
+    local feed = NewGroup(general, button, "Feed and roster", 4)
     local row = NewRow(feed, "Loot in the feed", "The lowest item quality the feed shows")
     local loot = Skin.Segmented(row, LOOT, function(quality)
         ns.settings.minLoot = quality
@@ -359,6 +364,16 @@ function SettingsUI.Build(parent)
     loot:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     refreshers[#refreshers + 1] = function()
         loot:Select((ns.settings.minLoot or 3) >= 4 and 4 or 3)
+    end
+
+    local timeRow = NewRow(feed, "Feed time format", "Feed times always use your local time zone")
+    local clock = Skin.Segmented(timeRow, TIME_FORMATS, function(hours)
+        ns.settings.feedTimeFormat = hours
+        Apply()
+    end)
+    clock:SetPoint("RIGHT", timeRow, "RIGHT", 0, 0)
+    refreshers[#refreshers + 1] = function()
+        clock:Select(ns.settings.feedTimeFormat == 24 and 24 or 12)
     end
 
     local roster = feed

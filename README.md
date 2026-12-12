@@ -82,6 +82,9 @@ The tabs along the bottom of the window switch between Guild News, Roster, Craft
 Trophies and Events, and the cog in the top right opens Settings. Drag the window by its title bar;
 Escape closes it.
 
+Guild News shows times in your local time zone. To switch from **3:45 PM** to **15:45**,
+open **Settings → General → Feed and roster** and choose **24-hour** under **Feed time format**.
+
 Right-click a tale to remove it from your own feed (guildmates keep theirs). Click a
 member anywhere for their profile, or right-click for a menu to whisper, invite or copy
 their name.

@@ -57,12 +57,25 @@ local ticker
 
 local AWAY_HEX = "|cff8fb8de" -- a soft blue for what happened while you were away
 
--- "Tuesday 23:20 to Wednesday 18:05": from the end of your last session to the login
--- where `tale` was found. Dates instead of days once that's more than a week back.
+-- Catch-up reconstructs timestamps on this computer too. date() uses the local
+-- time zone for the day and clock, regardless of the realm's clock setting.
+local function LocalTime(t, dayFormat)
+    t = t or 0
+    local day = dayFormat and date(dayFormat, t) .. " " or ""
+    if ns.settings and ns.settings.feedTimeFormat == 24 then return day .. date("%H:%M", t) end
+
+    -- Some locales leave %p empty, so supply AM and PM explicitly.
+    local parts = date("*t", t)
+    local hour = parts.hour % 12
+    return day .. string.format("%d:%02d %s", hour == 0 and 12 or hour, parts.min, parts.hour < 12 and "AM" or "PM")
+end
+
+-- From the end of your last session to the login where `tale` was found.
+-- Use dates instead of weekdays for longer absences.
 function FeedUI.AwaySpan(tale, joiner)
     local from, to = tale.away or 0, tale.t or 0
-    local fmt = to - from > 6 * 86400 and "%d %B %H:%M" or "%A %H:%M"
-    return date(fmt, from) .. (joiner or " to ") .. date(fmt, to)
+    local fmt = to - from > 6 * 86400 and "%d %B" or "%A"
+    return LocalTime(from, fmt) .. (joiner or " to ") .. LocalTime(to, fmt)
 end
 
 local function BundleTitle(bundle)
@@ -79,7 +92,7 @@ local function BundleEnter(row, bundle)
         GameTooltip:AddLine(ns.Feed.ItemLink(list[i].tale) .. (list[i].count > 1 and (" x" .. list[i].count) or ""), 1, 1, 1)
     end
     if #list > BUNDLE_TIP then GameTooltip:AddLine("and " .. (#list - BUNDLE_TIP) .. " more", 0.6, 0.6, 0.6) end
-    GameTooltip:AddLine(date("%A %H:%M", bundle.t or 0), 0.6, 0.6, 0.6)
+    GameTooltip:AddLine(LocalTime(bundle.t, "%A"), 0.6, 0.6, 0.6)
     if #bundle.cheers > 0 then
         GameTooltip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(bundle.cheers, ", "), 0.31, 0.76, 0.97, true)
     end
@@ -104,7 +117,7 @@ local function RowEnter(row)
         -- Found at login: all that's known is that it happened between the two sessions.
         GameTooltip:AddLine("Happened while you were away, some time between " .. FeedUI.AwaySpan(tale, " and "), 0.56, 0.72, 0.87, true)
     else
-        GameTooltip:AddLine(date("%A %H:%M", tale.t or 0), 0.6, 0.6, 0.6)
+        GameTooltip:AddLine(LocalTime(tale.t, "%A"), 0.6, 0.6, 0.6)
     end
     if type(tale.cheers) == "table" and #tale.cheers > 0 then
         GameTooltip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(tale.cheers, ", "), 0.31, 0.76, 0.97, true)
@@ -307,7 +320,7 @@ local function FillLine(row, tale, inside)
     end
 end
 
--- `clock` shows the time of day ("21:14") instead of how long ago, for tales listed
+-- `clock` shows the time of day ("9:14 PM") instead of how long ago, for tales listed
 -- under a day's heading. `inside` sets the row in a little, for a tale listed under its
 -- opened bundle.
 local function FillRow(row, tale, clock, inside)
@@ -329,7 +342,7 @@ local function FillRow(row, tale, clock, inside)
     if tale.away then
         when = AWAY_HEX .. "while you were away|r"
     else
-        when = clock and date("%H:%M", tale.t or 0) or ns.Feed.Ago(tale.t)
+        when = clock and LocalTime(tale.t) or ns.Feed.Ago(tale.t)
     end
     row.awayTint:SetShown(tale.away ~= nil)
     if tale.own then when = when .. "  -  you" end
@@ -540,7 +553,8 @@ local function FillAway()
     local since = ""
     if type(summary.since) == "number" then
         local old = time() - summary.since > 6 * 86400
-        since = "  |cff808080since " .. date(old and "%d %B" or "%A %H:%M", summary.since) .. "|r"
+        local when = old and date("%d %B", summary.since) or LocalTime(summary.since, "%A")
+        since = "  |cff808080since " .. when .. "|r"
     end
     panel.title:SetText("While you were away" .. since)
 

@@ -155,6 +155,7 @@ local DEFAULTS = {
     scale = 1,          -- size of the main window
     toastScale = 1.15,  -- size of the toasts
     minLoot = 3,       -- lowest item quality shown in the feed (3 rare, 4 epic)
+    feedTimeFormat = 12, -- local time in the feed, on a 12- or 24-hour clock
     minimap = true,     -- show the minimap button
     minimapAngle = 215, -- where the button sits around the minimap, in degrees
     nearLevels = 5,     -- the roster's "Near my level" filter: how many levels either way
