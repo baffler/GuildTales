@@ -310,8 +310,7 @@ SlashCmdList["GUILDTALES"] = function(input)
         if not ns.settings.awaySummary then
             ns.Print("the \"While you were away\" summary is switched off in Settings.")
         elseif ns.Lookout.ShowAway() then
-            ns.UI.Show()
-            ns.UI.SetView("feed")
+            ns.FeedUI.Open()
         else
             ns.Print("nothing to report from while you were away.")
         end

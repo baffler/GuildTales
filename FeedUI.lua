@@ -585,6 +585,7 @@ function FeedUI.Build(parent)
     tabs:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
     tabs:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, 0)
     tabs:SetTabs(PAGES, page)
+    view.tabs = tabs
 
     -- At the right end of the tab strip, clear of the stone's corner ornaments.
     local count = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -619,6 +620,7 @@ function FeedUI.Build(parent)
         FeedUI.Refresh()
     end, "Search tales")
     box:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 6, -10)
+    view.box = box
 
     local kinds = Skin.Segmented(view, KINDS, function(kind)
         filterKind = kind
@@ -669,6 +671,17 @@ function FeedUI.Build(parent)
         end
     end)
     return view
+end
+
+-- Opens the window on the Feed tab with nothing filtered out, for whatever sent the
+-- player to see something there.
+function FeedUI.Open()
+    ns.UI.Show()
+    page, filterKind, search = "feed", nil, ""
+    view.tabs:Select(page)
+    view.box:SetText("")
+    list.offset = 0
+    ns.UI.SetView("feed")
 end
 
 ns.Feed.OnChange(function() FeedUI.Refresh() end)

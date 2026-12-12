@@ -217,10 +217,7 @@ local function Announce()
     if not summary then return end
     announced = true
     local text = Lookout.Headline(summary)
-    ns.Toast.Show(ICON, text, function()
-        ns.UI.Show()
-        ns.UI.SetView("feed")
-    end)
+    ns.Toast.Show(ICON, text, function() ns.FeedUI.Open() end)
     if ns.settings.chat then ns.Print(text .. ". " .. ns.Members.FeedName() .. " (/gt) has the list.") end
 end
 
