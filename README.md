@@ -2,7 +2,7 @@
 
 A guild addon for World of Warcraft: Forever. Guild Tales keeps a shared feed of what
 your guildmates are up to (loot, level-ups, profession milestones), and adds a full
-roster, profile windows, a crafting directory and weekly trophies.
+roster, profile windows, a crafting directory, weekly trophies and the guild's events.
 
 Each member's addon notices its own character's moments and tells the rest of the guild
 over the guild's hidden addon channel. There is no server, account or website involved:
@@ -45,6 +45,10 @@ sense for a smaller guild like ours.
   cheers received and given, rare loot, Legacy points, quests, deaths, level and total
   profession skill. The week turns over on Tuesday 15:00 UTC. Numbers are self-reported,
   so the boards are for fun, not proof.
+- **Events.** The guild's events and announcements from the game's calendar, a month at
+  a time under a heading for each day, each with its description and your own sign-up.
+  Holidays and the game's other calendar entries are left out. Click an event to open
+  it in the game's calendar, where events are made and signed up for.
 - **A Guild Tales tab** on the game's Guild & Communities window, with the latest tales
   and who is online.
 - **Officer moderation.** Officers can remove a tale for everyone, remove everything from
@@ -66,8 +70,8 @@ without it still show up on the roster and in the roster news.
 
 Click the scroll button on the minimap, or type `/gt`. You can also give it a key, in
 Settings or in the game's Key Bindings under AddOns; none is set unless you pick one.
-The tabs along the bottom of the window switch between Guild News, Roster, Crafting and
-Trophies, and the cog in the top right opens Settings. Drag the window by its title bar;
+The tabs along the bottom of the window switch between Guild News, Roster, Crafting,
+Trophies and Events, and the cog in the top right opens Settings. Drag the window by its title bar;
 Escape closes it.
 
 Right-click a tale to remove it from your own feed (guildmates keep theirs). Click a
@@ -122,7 +126,7 @@ catch-up can't bring them back.
 | Command | What it does |
 | --- | --- |
 | `/gt` | Open or close the window |
-| `/gt roster`, `/gt trophies`, `/gt settings` | Open that page |
+| `/gt roster`, `/gt trophies`, `/gt events`, `/gt settings` | Open that page |
 | `/gt crafting` | Open the Crafting page; `/gt crafting fishing` opens one profession |
 | `/gt profile Name` | Open a guildmate's profile (your own without a name) |
 | `/gt away` | Show the "While you were away" summary again |

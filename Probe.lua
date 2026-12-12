@@ -1131,6 +1131,172 @@ function Probe.Recipes()
 end
 
 ---------------------------------------------------------------------------
+-- /gt probe calendar: what the game's calendar tells an addon, for the Events page
+-- (Events.lua). It reads the months around this one and the game's own list of guild
+-- events, and says what Events.lua made of them.
+---------------------------------------------------------------------------
+
+local CALENDAR_EVENTS = {
+    "CALENDAR_UPDATE_EVENT_LIST", "CALENDAR_UPDATE_GUILD_EVENTS", "CALENDAR_UPDATE_EVENT", "CALENDAR_NEW_EVENT",
+    "CALENDAR_UPDATE_INVITE_LIST", "CALENDAR_OPEN_EVENT", "CALENDAR_CLOSE_EVENT", "CALENDAR_UPDATE_PENDING_INVITES",
+    "CALENDAR_ACTION_PENDING",
+}
+local CALENDAR_FUNCTIONS = {
+    "C_Calendar.OpenCalendar", "C_Calendar.GetMonthInfo", "C_Calendar.SetAbsMonth", "C_Calendar.SetMonth",
+    "C_Calendar.GetNumDayEvents", "C_Calendar.GetDayEvent", "C_Calendar.OpenEvent", "C_Calendar.CloseEvent",
+    "C_Calendar.GetEventInfo",
+    "C_Calendar.GetNumInvites", "C_Calendar.EventGetInvite", "C_Calendar.GetNumGuildEvents",
+    "C_Calendar.GetGuildEventInfo", "C_Calendar.GetGuildEventSelectionInfo", "C_Calendar.GetNumPendingInvites",
+    "C_Calendar.CanAddEvent", "C_Calendar.CreateGuildSignUpEvent", "C_Calendar.CreateGuildAnnouncementEvent",
+    "C_Calendar.AddEvent", "C_Calendar.EventSignUp", "C_Calendar.EventSetInviteStatus",
+    "C_DateAndTime.GetCurrentCalendarTime", "GameTime_GetFormattedTime",
+    "Calendar_LoadUI", "Calendar_Show", "Calendar_Toggle", "ToggleCalendar", "CalendarFrame_Update",
+    "ShowUIPanel", "C_AddOns.LoadAddOn",
+}
+
+local calendarFired, calendarListening = {}, {}
+do
+    local counter = CreateFrame("Frame")
+    counter:SetScript("OnEvent", function(_, event) calendarFired[event] = (calendarFired[event] or 0) + 1 end)
+    for _, event in ipairs(CALENDAR_EVENTS) do
+        calendarListening[event] = pcall(counter.RegisterEvent, counter, event)
+    end
+end
+
+function Probe.Calendar()
+    local out = {}
+    local function add(line) out[#out + 1] = line end
+
+    add("Guild Tales " .. ns.VERSION .. " calendar probe")
+    if GetBuildInfo then
+        local version, build, _, interface = GetBuildInfo()
+        add("client " .. Safe(version) .. " build " .. Safe(build) .. " interface " .. Safe(interface) .. "  locale " .. Safe(GetLocale and GetLocale()))
+    end
+    add("in a fight " .. Safe(InCombatLockdown and select(2, pcall(InCombatLockdown))))
+
+    add("")
+    add("THIS SESSION")
+    local counts = {}
+    for _, event in ipairs(CALENDAR_EVENTS) do
+        counts[#counts + 1] = event .. " " .. (calendarListening[event] and (calendarFired[event] or 0) or "MISSING")
+    end
+    add("  events since the addon loaded: " .. table.concat(counts, ", "))
+    add("  CalendarFrame: " .. (type(CalendarFrame) == "table" and CalendarFrame.IsShown and (CalendarFrame:IsShown() and "open now" or "exists, closed") or "not made"))
+
+    add("")
+    add("FUNCTIONS")
+    for _, path in ipairs(CALENDAR_FUNCTIONS) do
+        add((type(ns.Resolve(path)) == "function" and "  ok       " or "  MISSING  ") .. path)
+    end
+    add("  Enum.CalendarStatus: " .. Fields(Enum and Enum.CalendarStatus))
+    add("  Enum.CalendarEventType: " .. Fields(Enum and Enum.CalendarEventType))
+
+    add("")
+    add("NOW")
+    add("  GetCurrentCalendarTime: " .. Answer(Ask("C_DateAndTime.GetCurrentCalendarTime")))
+    add("  GetMonthInfo(0), the month the game's calendar shows: " .. Answer(Ask("C_Calendar.GetMonthInfo", 0)))
+    add("  GetNumPendingInvites: " .. Answer(Ask("C_Calendar.GetNumPendingInvites")))
+
+    -- The months around the one the calendar shows, a day at a time: how many entries
+    -- of each kind, and the guild's own in full.
+    add("")
+    add("MONTHS (offsets from the month the calendar shows)")
+    local samples = 0
+    for offset = -1, 3 do
+        local ok, results = Ask("C_Calendar.GetMonthInfo", offset)
+        local info = ok and results[1]
+        if ns.IsSecret(info) or type(info) ~= "table" or type(info.numDays) ~= "number" then
+            add("  offset " .. offset .. ": GetMonthInfo gave " .. Answer(ok, results))
+        else
+            local kinds, total, failed = {}, 0, nil
+            local guild = {}
+            for day = 1, info.numDays do
+                local got, count = Ask("C_Calendar.GetNumDayEvents", offset, day)
+                count = got and count[1]
+                if ns.IsSecret(count) or type(count) ~= "number" then
+                    failed = failed or ("day " .. day .. ": GetNumDayEvents gave " .. Safe(count))
+                    count = 0
+                end
+                for index = 1, count do
+                    local read, raw = Ask("C_Calendar.GetDayEvent", offset, day, index)
+                    raw = read and raw[1]
+                    if ns.IsSecret(raw) or type(raw) ~= "table" then
+                        failed = failed or ("day " .. day .. " entry " .. index .. ": " .. Safe(raw))
+                    else
+                        local kind = Safe(raw.calendarType)
+                        kinds[kind] = (kinds[kind] or 0) + 1
+                        total = total + 1
+                        if kind:find("GUILD", 1, true) or kind == "PLAYER" or kind == "COMMUNITY_EVENT" then
+                            guild[#guild + 1] = { day = day, index = index, raw = raw }
+                        end
+                    end
+                end
+            end
+            local parts = {}
+            for kind, count in pairs(kinds) do parts[#parts + 1] = kind .. " " .. count end
+            table.sort(parts)
+            add("  offset " .. offset .. " = " .. Safe(info.month) .. "/" .. Safe(info.year) .. ", " .. info.numDays .. " days: "
+                .. total .. " entries" .. (#parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or ""))
+            if failed then add("    COULD NOT READ " .. failed) end
+            for _, entry in ipairs(guild) do
+                if samples < 8 then
+                    samples = samples + 1
+                    add("    day " .. entry.day .. " entry " .. entry.index .. ": " .. Fields(entry.raw))
+                    add("      startTime " .. Fields(entry.raw.startTime))
+                end
+            end
+        end
+    end
+
+    -- The game's own short list of guild events (the old guild window showed it).
+    add("")
+    add("THE GAME'S GUILD EVENT LIST")
+    local ok, results = Ask("C_Calendar.GetNumGuildEvents")
+    add("  GetNumGuildEvents: " .. Answer(ok, results))
+    local listed = ok and results[1]
+    if not ns.IsSecret(listed) and type(listed) == "number" then
+        for index = 1, math.min(listed, 4) do
+            add("  " .. index .. ": " .. Answer(Ask("C_Calendar.GetGuildEventInfo", index)))
+            add("     where: " .. Answer(Ask("C_Calendar.GetGuildEventSelectionInfo", index)))
+        end
+    end
+
+    add("")
+    add("WHAT GUILD TALES READ (Events.lua)")
+    if ns.Events then
+        local debug = ns.Events.Debug()
+        add("  supported " .. Safe(debug.supported) .. ", calendar received " .. Safe(debug.received) .. ", months held " .. Safe(debug.months))
+        add("  descriptions: events opened and read " .. Safe(debug.fetched) .. ", unanswered " .. Safe(debug.missed)
+            .. ", with a description " .. Safe(debug.described) .. ", still to read " .. Safe(debug.queued)
+            .. (debug.fetching and ", one open now" or ""))
+        add("  the open event, GetEventInfo: " .. Answer(Ask("C_Calendar.GetEventInfo")))
+        local now = ns.Events.Now()
+        add("  now " .. now.year .. "-" .. now.month .. "-" .. now.day .. " " .. ns.Events.Clock(now.hour, now.minute)
+            .. ", a " .. ns.Events.Weekday(now.year, now.month, now.day))
+        local year, month = now.year, now.month
+        for _ = 1, 4 do
+            local events = ns.Events.Month(year, month)
+            local titles = {}
+            for i, event in ipairs(events) do
+                titles[i] = event.day .. " " .. ns.Events.Clock(event.hour, event.minute) .. " " .. Fields(event.title)
+                    .. " (" .. ns.Events.TypeLabel(event) .. ", status " .. Safe(event.status) .. ", by " .. Safe(event.by) .. ")"
+            end
+            add("  " .. ns.Events.MonthName(month) .. " " .. year .. ": " .. #events .. (#events == 1 and " event" or " events"))
+            if #titles > 0 then add("    " .. Sample(titles, 6)) end
+            month = month + 1
+            if month > 12 then year, month = year + 1, 1 end
+        end
+    else
+        add("  Events.lua isn't loaded")
+    end
+
+    local text = table.concat(out, "\n")
+    Save("calendar", text)
+    ShowReport(text)
+    ns.Print("calendar probe done. /reload afterwards so the report is saved to disk.")
+end
+
+---------------------------------------------------------------------------
 -- /gt probe tabard: how the game's Guild & Communities window draws the guild's
 -- emblem (its portrait and the banner on its list), to match Guild Tales to it.
 ---------------------------------------------------------------------------

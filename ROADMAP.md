@@ -325,7 +325,33 @@ Releasing Guild Tales beyond Pagle Fishing Co: on GitHub, then CurseForge and Wa
 - [ ] **Derbies:** weekly or officer-set competitions.
 - [ ] **Titles** for champions, possibly shown in chat.
 - [ ] **More boards:** rarest catch, Angler of the Week, levels gained this week, dungeons cleared, gold looted.
-- [ ] **Notice Board:** guild events. (The message of the day moves to the roster header in 0.6.)
+- [x] **Notice Board:** guild events. Built as a page of its own: see Events below. (The message of the day moves to the roster header in 0.6.)
+
+## Events
+
+The guild's events from the game's calendar, on an Events tab after Trophies (`Events.lua`, `EventsUI.lua`; `/gt events`). Built and run against a mock of the calendar; not yet seen in game. Where the tab sits is not settled.
+
+- [x] **Only the guild's own:** the calendar's guild events (with sign-ups) and guild announcements. Holidays, raid resets, the game's other entries and invitations sent to single players are left out.
+  - [ ] An officer who invites the guild to an invite-only event (instead of making a guild event) puts it on each member's calendar as a personal invitation, which is left out. If the guild does that, the kinds are one table in `Events.lua` (`GUILD_KINDS`).
+- [x] **Nothing is sent between addons.** Every member's game already holds the guild's calendar, so each client reads its own: `C_Calendar.GetNumDayEvents` and `GetDayEvent`, a month at a time, as the game's calendar window does. Months are counted from the one the game's calendar shows, so each read works that out and never turns the game's calendar. A month that can't be read (a value hidden in a fight) keeps what it last showed.
+- [x] **The page:** one month under a heading for each day ("Today, Thursday 10 December", "in 8 days"), each event with its time, kind (raid, dungeon, PvP, meeting, other, announcement), who posted it and your own answer (signed up, tentative, not signed up...). Arrows turn the month, one back and twelve ahead; Today returns to this month at the first day still to come, with earlier days dimmed above it.
+- [x] **Descriptions**, as a line under the event (cut to fit) and whole on its tooltip. The game's list of a day's events has none: it gives a description only once the event is opened. So the events of the month on screen are opened one at a time with nothing shown (`C_Calendar.OpenEvent`, then `GetEventInfo` on `CALENDAR_OPEN_EVENT`, then `CloseEvent`).
+  - Read again when the game says its list of events changed, and each time the page is opened if the last read is 30 seconds old or more.
+  - Left alone while the game's calendar window is up, since opening an event would change what the player is looking at, and in a fight. It carries on within two seconds of both being over, so a description edited in the calendar shows once the calendar is closed.
+  - Calendar news that arrives during a read or within two seconds of one counts as the read's own echo, and at most 60 events are opened in two minutes, so it can't feed itself.
+  - [ ] In game: does a description show a moment after the page opens, and follow an edit once the calendar window is closed? Does the event window stay shut when the calendar is opened afterwards? `/gt probe calendar` says how many were read and how many went unanswered.
+- [x] **A click opens the event in the game's calendar**, where it can be read in full and signed up for; "Open calendar" opens the calendar itself. Neither is tried in a fight.
+- [x] **`/gt probe calendar`** (written): which calendar functions and events exist, what each month's entries look like, the game's own guild event list, and what `Events.lua` made of them.
+- [ ] **In game:**
+  - [ ] Run `/gt probe calendar` with a guild event and an announcement on the calendar. Does `calendarType` say `GUILD_EVENT` and `GUILD_ANNOUNCEMENT`, and do months two or more ahead answer without the calendar window being turned to them?
+  - [ ] Does the list arrive by itself a few seconds after login, and follow an event being made, changed or removed while the page is open?
+  - [ ] A click opens the right event, also for a month the calendar wasn't showing.
+  - [ ] Times are the realm's, and follow the game's 12 or 24 hour clock.
+  - [ ] The icons picked for each kind of event (`/gt icons` can find better ones).
+- [ ] **Later:**
+  - [ ] Making an event from the page (the game wants a key press or click for that, so it needs trying first).
+  - [ ] How many have signed up, and who. The game says once an event is opened, which the descriptions now do: `GetNumInvites` and `EventGetInvite` could be read then (the list may come a moment later, with `CALENDAR_UPDATE_INVITE_LIST`).
+  - [ ] A reminder toast before an event you signed up for, and today's events on the feed page.
 
 ## Window and look
 

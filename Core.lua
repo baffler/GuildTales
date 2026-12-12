@@ -216,6 +216,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.Members.Start() -- before Moderation, which asks it for ranks
     ns.Mod.Start()
     ns.Relay.Start() -- after Moderation: it asks who the officers are
+    ns.Events.Start()
     ns.MemberMenu.Start()
     ns.Tooltips.Start()
     ns.Minimap.Start()
@@ -228,7 +229,7 @@ end)
 local function Help()
     ns.Print("version " .. ns.VERSION .. " - commands:")
     ns.Print("  /gt - open or close " .. ns.Members.FeedName())
-    ns.Print("  /gt roster, /gt trophies, /gt settings - open that page")
+    ns.Print("  /gt roster, /gt trophies, /gt events, /gt settings - open that page")
     ns.Print("  /gt crafting - who has which profession and recipe (/gt crafting fishing opens one)")
     ns.Print("  /gt profile Name - open a member's profile (your own if you leave the name out)")
     ns.Print("  /gt scale 130 - window size in percent (80 to 200)")
@@ -255,6 +256,7 @@ local function Help()
         ns.Print("  /gt probe models - try drawing other races and gear")
         ns.Print("  /gt probe recipes - what the game says about your recipes")
         ns.Print("  /gt probe tabard - how the guild window draws the guild's emblem")
+        ns.Print("  /gt probe calendar - what the game's calendar says about guild events")
     end
     if ns.Icons then
         ns.Print("  /gt icons - browse and search the game's icons")
@@ -282,7 +284,7 @@ SlashCmdList["GUILDTALES"] = function(input)
     end
     if cmd == "" then
         ns.UI.Toggle()
-    elseif cmd == "roster" or cmd == "crew" or cmd == "trophies" or cmd == "settings" then
+    elseif cmd == "roster" or cmd == "crew" or cmd == "trophies" or cmd == "events" or cmd == "settings" then
         ns.UI.Show()
         ns.UI.SetView(cmd) -- "crew" still opens the roster, which replaced it
     elseif cmd == "crafting" or cmd == "craft" or cmd == "crafts" then
@@ -394,6 +396,8 @@ SlashCmdList["GUILDTALES"] = function(input)
         ns.Probe.Recipes()
     elseif cmd == "probe" and (rest == "tabard" or rest == "emblem") then
         ns.Probe.Tabard()
+    elseif cmd == "probe" and (rest == "calendar" or rest == "events") then
+        ns.Probe.Calendar()
     elseif cmd == "probe" then
         ns.Probe.Run()
     else

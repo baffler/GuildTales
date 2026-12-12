@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Guild Tales
-## Notes: A shared guild feed of loot, level-ups and profession milestones, with a full roster, profiles, a crafting directory and trophies.
+## Notes: A shared guild feed of loot, level-ups and profession milestones, with a full roster, profiles, a crafting directory, trophies and the guild's events.
 ## Author: Charmware
 ## X-Website: https://charmware.dev
 ## X-License: MIT
@@ -25,6 +25,7 @@ Moderation.lua
 Lookout.lua
 Relay.lua
 Crafts.lua
+Events.lua
 Tooltips.lua
 Skin.lua
 Toast.lua
@@ -35,6 +36,7 @@ RosterUI.lua
 CraftUI.lua
 GuildTab.lua
 TrophyUI.lua
+EventsUI.lua
 SettingsUI.lua
 UI.lua
 Minimap.lua
