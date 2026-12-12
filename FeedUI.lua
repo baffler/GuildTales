@@ -21,6 +21,7 @@ local AWAY_LINES = 4    -- joined, left, changed rank, back: level-ups are in th
 local AWAY_INLINE = 6   -- names on a line before "and 4 more"; the tooltip has them all
 local AWAY_TIP = 30     -- and the most a tooltip lists
 local BUNDLE_TIP = 20 -- how many different items a bundle's tooltip names
+local CHIP_GAP = 6 -- between the item preview and "+2 more"
 
 local KINDS = {
     { label = "All" },
@@ -64,10 +65,15 @@ function FeedUI.AwaySpan(tale, joiner)
     return date(fmt, from) .. (joiner or " to ") .. date(fmt, to)
 end
 
+local function BundleTitle(bundle)
+    return "|c" .. ns.ClassHex(bundle.class) .. bundle.who .. "|r"
+        .. (bundle.crafted and " crafted " or " landed ") .. #bundle.bundle .. " items"
+end
+
 -- A bundle's tooltip: everything in it.
 local function BundleEnter(row, bundle)
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:SetText(bundle.who .. (bundle.crafted and " crafted " or " landed ") .. #bundle.bundle .. " items", 1, 1, 1)
+    GameTooltip:SetText(BundleTitle(bundle), 1, 1, 1)
     local list = ns.Feed.BundleItems(bundle)
     for i = 1, math.min(#list, BUNDLE_TIP) do
         GameTooltip:AddLine(ns.Feed.ItemLink(list[i].tale) .. (list[i].count > 1 and (" x" .. list[i].count) or ""), 1, 1, 1)
@@ -77,7 +83,7 @@ local function BundleEnter(row, bundle)
     if #bundle.cheers > 0 then
         GameTooltip:AddLine("\"" .. ns.Members.CheerText() .. "\" from " .. table.concat(bundle.cheers, ", "), 0.31, 0.76, 0.97, true)
     end
-    GameTooltip:AddLine(ns.Feed.IsOpened(bundle) and "Click to fold them up again" or "Click to list each one", 0.5, 0.5, 0.5)
+    GameTooltip:AddLine(ns.Feed.IsOpened(bundle) and "Click to hide items" or "Click to show all items", 1, 0.82, 0)
     GameTooltip:Show()
 end
 
@@ -184,6 +190,22 @@ local function RowClick(row, button)
     end
 end
 
+-- The row handles clicks and hover over the chip too. Only the cheer has its own action.
+local function NewBundleChip(row)
+    local chip = Skin.NewChip(row, "")
+    chip:EnableMouse(false)
+    chip:SetHeight(20)
+    chip:SetOn(true)
+    chip.text:SetPoint("CENTER", chip, "CENTER", 5, 0)
+    local arrow = chip:CreateTexture(nil, "OVERLAY")
+    arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+    arrow:SetSize(8, 8)
+    arrow:SetPoint("RIGHT", chip.text, "LEFT", -3, 0)
+    chip.arrow = arrow
+    chip:Hide()
+    return chip
+end
+
 -- A row for one tale. Whoever makes it sets its height and anchors it.
 local function NewRow(parent, index)
     local row = CreateFrame("Button", nil, parent)
@@ -212,6 +234,16 @@ local function NewRow(parent, index)
     icon:SetPoint("LEFT", row, "LEFT", 6, 0)
     row.icon = icon
 
+    -- Connect the indented items under a bundle to its icon.
+    local stem = Skin.Divider(row)
+    stem:SetSize(1, ROW_H)
+    stem:SetPoint("LEFT", row, "LEFT", 22, 0)
+    local branch = Skin.Divider(row)
+    branch:SetWidth(5)
+    branch:SetPoint("LEFT", stem, "RIGHT", 0, 0)
+    row.stem, row.branch = stem, branch
+    row.more = NewBundleChip(row)
+
     -- The guild's cheer ("Grats!" unless it set its own) on other people's tales.
     local cheer = Skin.NewChip(row, (ns.Members.CheerText()), function()
         if row.tale then ns.Comms.Cheer(row.tale) end
@@ -238,6 +270,43 @@ local function NewRow(parent, index)
     return row
 end
 
+local function FillLine(row, tale, inside)
+    local line, more = row.line, row.more
+    local inset = 8
+    more:SetShown(tale.bundle ~= nil)
+    if tale.bundle then
+        local open = ns.Feed.IsOpened(tale)
+        line:SetText(open and BundleTitle(tale) or ns.Feed.Line(tale.bundle[1]))
+        more:SetLabel(open and "Hide items" or ("+" .. (#tale.bundle - 1) .. " more"))
+        more:SetWidth(more:GetWidth() + 10) -- room for the arrow
+        -- The roster's sort arrow points down. Turn it right while folded.
+        if open then
+            more.arrow:SetTexCoord(0, 0.5625, 0, 1)
+        else
+            more.arrow:SetTexCoord(0.5625, 0, 0, 0, 0.5625, 1, 0, 1)
+        end
+        inset = inset + more:GetWidth() + CHIP_GAP
+    else
+        line:SetText(inside and ns.Feed.ItemLink(tale) or ns.Feed.Line(tale))
+    end
+
+    -- Reserve space before measuring so a long name clips before either button.
+    if row.cheer:IsShown() then
+        line:SetPoint("RIGHT", row.cheer, "LEFT", -inset, 0)
+    else
+        line:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
+    end
+    if tale.bundle then
+        -- Keep the chip at the limit if the client hasn't measured the text yet.
+        local width = line:GetStringWidth()
+        if width and width > 0 and width < line:GetWidth() then
+            more:SetPoint("TOPLEFT", line, "TOPLEFT", width + CHIP_GAP, 3)
+        else
+            more:SetPoint("TOPLEFT", line, "TOPRIGHT", CHIP_GAP, 3)
+        end
+    end
+end
+
 -- `clock` shows the time of day ("21:14") instead of how long ago, for tales listed
 -- under a day's heading. `inside` sets the row in a little, for a tale listed under its
 -- opened bundle.
@@ -252,7 +321,8 @@ local function FillRow(row, tale, clock, inside)
     else
         row.icon:SetEdge()
     end
-    row.line:SetText(ns.Feed.Line(tale))
+    row.stem:SetShown(inside == true)
+    row.branch:SetShown(inside == true)
 
     -- A change found at login has no time of its own: it says so, in the away colour.
     local when
@@ -272,14 +342,13 @@ local function FillRow(row, tale, clock, inside)
 
     if tale.own or not ns.Feed.CanCheer(tale) then
         row.cheer:Hide()
-        row.line:SetPoint("RIGHT", row, "RIGHT", -8, 0)
     else
         local done = ns.Feed.HasCheered(tale, ns.player.name)
         row.cheer:SetLabel(done and "Cheered" or (ns.Members.CheerText()))
         row.cheer:SetMuted(done)
         row.cheer:Show()
-        row.line:SetPoint("RIGHT", row.cheer, "LEFT", -8, 0)
     end
+    FillLine(row, tale, inside)
     row:Show()
 end
 

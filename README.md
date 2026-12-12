@@ -22,9 +22,10 @@ sense for a smaller guild like ours.
   (Fishing included) reaching 75, 150, 225 and 300, and Legacy challenges. Search it by
   member, item or profession, filter it by kind and loot quality, hover a loot tale for
   the item and shift-click to link it. Guildmates can cheer a tale with **Grats!**
-  Three or more rare items in quick succession, such as a mailbox being emptied, share
-  one line: click it to list each one. Epics always get their own, and Craftsman's Writs
-  are left out.
+  Three or more rare items in quick succession share one line. For example, if a
+  guildmate loots three items, you'll see the newest one and **+2 more**. Click the
+  row to see all three, then **Hide items** to fold the list back up.
+  Epics always get their own line, and Craftsman's Writs are left out.
 - **Catch-up.** Log in and a guildmate who is online fills in the tales you missed, up to
   a week back.
 - **Toasts and chat alerts** for guildmates' tales, both optional.
