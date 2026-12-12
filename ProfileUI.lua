@@ -58,8 +58,7 @@ local dressed   -- what the model currently shows, to avoid needless rebuilds
 local shownReal -- true while the model is the member's real one, drawn from a nearby unit
 local ticker
 
--- The dressing room's scene: its camera, lighting, and an actor per race and sex,
--- each placed so that body fills the frame.
+-- The dressing room's camera, lighting and framing presets.
 local DRESSING_ROOM_SCENE = 596
 
 ---------------------------------------------------------------------------
@@ -72,25 +71,57 @@ local function Call(object, method, ...)
     return pcall(fn, object, ...)
 end
 
--- A unit token for this member if they are near enough to see: your target, focus,
--- mouseover or someone in your group. The game can then draw them exactly.
-local function FindUnit(name)
-    local function Matches(unit)
-        if not UnitExists or not UnitExists(unit) then return false end
-        if UnitIsVisible and not UnitIsVisible(unit) then return false end
-        return ns.UnitDisplayName(unit) == name
+-- Only a visible player with a readable identity can supply a dressable body.
+-- Some of these checks can themselves be restricted, so callers use pcall.
+local function VisiblePlayer(unit)
+    if ns.IsSecret(unit) or not unit or not UnitExists(unit) then return false end
+    if C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret and C_Secrets.ShouldUnitIdentityBeSecret(unit) then return false end
+    return UnitIsPlayer(unit) and UnitIsVisible(unit)
+end
+
+-- A unit's race file, sex and race ID, when the game will say.
+local function UnitBody(unit)
+    local okRace, _, file, race = pcall(UnitRace, unit)
+    local okSex, sex = pcall(UnitSex, unit)
+    if not okRace or ns.IsSecret(file) then file = nil end
+    if not okRace or ns.IsSecret(race) then race = nil end
+    if not okSex or ns.IsSecret(sex) then sex = nil end
+    return file, sex, race
+end
+
+-- The member always wins, even if we found a stand-in first. Keep looking for
+-- them while the profile is open, including on visible nameplates.
+local function FindUnits(name, wantedSex)
+    local other
+    local function Check(unit, plate)
+        if plate then unit = plate.namePlateUnitToken or plate:GetUnit() end
+        if not VisiblePlayer(unit) then return end
+        if ns.UnitDisplayName(unit) == name then return unit end
+        if wantedSex and not other then
+            local sex = UnitSex(unit)
+            if not ns.IsSecret(sex) and sex == wantedSex then other = unit end
+        end
     end
-    for _, unit in ipairs({ "target", "focus", "mouseover" }) do
-        local ok, match = pcall(Matches, unit)
-        if ok and match then return unit end
+    for _, token in ipairs({ "target", "focus", "mouseover" }) do
+        local ok, unit = pcall(Check, token)
+        if ok and unit then return unit end
     end
     local prefix, count = "party", 4
     if IsInRaid and IsInRaid() then prefix, count = "raid", 40 end
     for i = 1, count do
-        local ok, match = pcall(Matches, prefix .. i)
-        if ok and match then return prefix .. i end
+        local ok, unit = pcall(Check, prefix .. i)
+        if ok and unit then return unit end
     end
-    return nil
+    if C_NamePlate and C_NamePlate.GetNamePlates then
+        local ok, plates = pcall(C_NamePlate.GetNamePlates)
+        if ok and not ns.IsSecret(plates) and type(plates) == "table" then
+            for _, plate in ipairs(plates) do
+                local checked, unit = pcall(Check, nil, plate)
+                if checked and unit then return unit end
+            end
+        end
+    end
+    return nil, other
 end
 
 -- Puts one appearance on the model, by the most exact method this client has.
@@ -109,35 +140,103 @@ local function RaceFile(raceID)
     return ok and type(info) == "table" and info.clientFileString or nil
 end
 
--- Resets the scene and camera, empties every actor, and picks the one framed for
--- this race and sex (UnitSex numbering: 2 male, 3 female).
-local function PickActor(raceFile, sex)
+-- Humans, Night Elves and Skyborne all use scene 596's "player" actor. Keep a
+-- separate actor for each race of the other sex, using the same framing as the
+-- dressing room. Otherwise drawing yourself would erase several cached previews.
+local bodies = {}
+local framing = {}
+
+local function ShowOnlyCurrent()
+    if scene.EnumerateActiveActors then
+        for actor in scene:EnumerateActiveActors() do actor:SetShown(actor == model) end
+    end
+    for _, body in pairs(bodies) do body.actor:SetShown(body.actor == model) end
+end
+
+local function ResetScene()
     pcall(scene.TransitionToModelSceneID, scene, DRESSING_ROOM_SCENE,
         CAMERA_TRANSITION_TYPE_IMMEDIATE or 1, CAMERA_MODIFICATION_TYPE_DISCARD or 1, true)
-    if scene.EnumerateActiveActors then
-        for actor in scene:EnumerateActiveActors() do Call(actor, "ClearModel") end
+    ShowOnlyCurrent()
+end
+
+local function EnsureScene()
+    if scene then return scene end
+    local ok, s = pcall(CreateFrame, "ModelScene", nil, UIParent, "PanningModelSceneMixinTemplate")
+    if not ok or not s or not s.TransitionToModelSceneID or not s.GetPlayerActor then return end
+    scene = s
+    scene:Hide()
+    Call(scene, "SetResetCallback", ShowOnlyCurrent)
+    ResetScene()
+    if C_ModelInfo and scene.GetActorByTag then
+        local _, _, actorIDs = C_ModelInfo.GetModelSceneInfoByID(DRESSING_ROOM_SCENE)
+        for _, id in ipairs(actorIDs or {}) do
+            local info = C_ModelInfo.GetModelSceneActorInfoByID(id)
+            local actor = info and info.scriptTag and scene:GetActorByTag(info.scriptTag)
+            if actor then framing[actor] = info end
+        end
     end
+    return scene
+end
+
+-- GetPlayerActor selects the framing. SetModelByUnit takes the body (including
+-- sex) from the unit, and accepts a different race as its seventh argument.
+local function ActorFor(raceFile, sex)
     local ok, actor = pcall(scene.GetPlayerActor, scene, nil, nil, raceFile, sex)
-    model = ok and actor or nil
-    return model
+    return ok and actor or nil
 end
 
--- Loads a unit's model as the game sees it: face, hair, sex, gear and all.
--- SetModelByUnit(unit, sheatheWeapons, autoDress, hideWeapons, usePlayerNativeForm,
--- holdBowString, customRaceID).
-local function DrawUnit(unit, raceFile, sex, customRaceID)
-    if not PickActor(raceFile, sex) then return false end
-    local ok, result = Call(model, "SetModelByUnit", unit, false, true, false, true, false, customRaceID)
-    return ok and result ~= false
+local function LoadUnit(actor, unit, customRaceID)
+    if not actor then return false end
+    if actor == model then dressed = nil end
+    Call(actor, "ClearModel")
+    local ok, result = Call(actor, "SetModelByUnit", unit, false, true, false, true, false, customRaceID)
+    return ok and not ns.IsSecret(result) and result == true
 end
 
--- A unit's own race file and sex, when the game will say.
-local function UnitBody(unit)
-    local okRace, _, raceFile = pcall(UnitRace, unit)
-    local okSex, sex = pcall(UnitSex, unit)
-    if not okRace or ns.IsSecret(raceFile) then raceFile = nil end
-    if not okSex or ns.IsSecret(sex) then sex = nil end
-    return raceFile, sex
+-- Hold on to the loaded actor, never the unit token. A token such as "target"
+-- can refer to someone else or disappear before the next profile opens.
+local function Body(race, sex, unit)
+    local body = bodies[race]
+    if body and body.sex == sex then return body.actor end
+    if not unit then return end
+    local file = RaceFile(race)
+    local info = file and framing[ActorFor(file, sex)]
+    if not info then return end
+    if not body then
+        local ok, actor = Call(scene, "CreateActor", nil, "ModelSceneActorTemplate")
+        if not ok or not actor then return end
+        body = { actor = actor }
+        bodies[race] = body
+    end
+    local actor = body.actor
+    actor:Hide()
+    body.sex = nil
+    if LoadUnit(actor, unit, race) and Call(actor, "ApplyFromModelSceneActorInfo", info) then
+        Call(actor, "SetAutoDress", false)
+        Call(actor, "Undress")
+        body.sex = sex
+        return actor
+    end
+end
+
+-- A mouseover can happen before we have the roster or any cards. Prepare the
+-- five playable races on our side once, then stop looking for a source.
+local RACES = { Alliance = { 1, 3, 4, 7, 95 }, Horde = { 2, 5, 6, 8, 96 } }
+local prepared
+local function PrepareBodies(unit)
+    if prepared or not ns.db or (InCombatLockdown and InCombatLockdown()) then return end
+    local ok, visible = pcall(VisiblePlayer, unit)
+    if not ok or ns.IsSecret(visible) or not visible then return end
+    local _, sex = UnitBody(unit)
+    local _, mySex = UnitBody("player")
+    if (sex ~= 2 and sex ~= 3) or sex == mySex then return end
+    local races = RACES[UnitFactionGroup("player")]
+    if not races or not EnsureScene() then return end
+    local complete = true
+    for _, race in ipairs(races) do
+        if not Body(race, sex, unit) then complete = false end
+    end
+    prepared = complete
 end
 
 local function ShowModel(shown, note, hint)
@@ -148,38 +247,61 @@ local function ShowModel(shown, note, hint)
     frame.modelHint:SetText(hint or "")
 end
 
--- You, and members close enough to see, are drawn exactly as they are, and stay that
--- way after they move off until their card changes. Anyone else with a card gets your
--- own body switched to their race, wearing their shared looks. The game can't change
--- the body's sex, face or hair, so those stay yours or the default. A member with no
--- card can only be drawn while they are near.
+-- A real model stays after the member leaves. A preview can still improve when
+-- we see the member or find a body of the right sex, even if the card is unchanged.
+local waitingForBody
 local function Dress(card, name, hasCard)
     if not scene then return end
-    local isMe = name == ns.player.name
-    local unit = isMe and "player" or FindUnit(name)
-
     local parts = { name, card.race or "", card.sex or "" }
     for _, slot in ipairs(DRESS_ORDER) do
         parts[#parts + 1] = (card.looks and card.looks[slot]) or card.gear[slot] or ""
     end
     local signature = table.concat(parts, "|")
+    if signature == dressed and shownReal then return end
+
+    local _, mySex, myRace = UnitBody("player")
+    local raceKnown = type(card.race) == "number" and card.race > 0
+    local wanted = raceKnown and (card.sex == 2 or card.sex == 3) and card.sex ~= mySex and card.sex
+    local unit, other
+    if name == ns.player.name then
+        unit = "player"
+    else
+        unit, other = FindUnits(name, wanted)
+    end
 
     if unit then
-        if signature == dressed and shownReal then return end
         local raceFile, sex = UnitBody(unit)
-        if DrawUnit(unit, raceFile or RaceFile(card.race), sex or card.sex) then
-            dressed, shownReal = signature, true
+        local actor = ActorFor(raceFile or RaceFile(card.race), sex or card.sex)
+        if LoadUnit(actor, unit) then
+            if unit ~= "player" then PrepareBodies(unit) end
+            model, dressed, shownReal, waitingForBody = actor, signature, true, false
+            ResetScene()
             ShowModel(true)
             return
         end
     end
-    if signature == dressed then return end -- includes a real model kept from earlier
+    if signature == dressed and not waitingForBody then return end
 
-    -- Your own body, switched to their race, so it's framed as their race at your sex.
-    local myRace = UnitRace and select(3, UnitRace("player"))
-    local mySex = UnitSex and UnitSex("player")
-    local raceKnown = type(card.race) == "number" and card.race > 0
-    if not raceKnown or not DrawUnit("player", RaceFile(card.race), mySex, card.race ~= myRace and card.race or nil) then
+    local actor
+    if wanted then
+        actor = Body(card.race, wanted, other)
+        if other then
+            if actor then
+                PrepareBodies(other)
+            else
+                -- Even a scene without spare actors can use a visible player directly.
+                local direct = ActorFor(RaceFile(card.race), wanted)
+                if LoadUnit(direct, other, card.race) then actor = direct end
+            end
+        end
+    end
+    if not actor and signature == dressed then return end
+    waitingForBody = wanted and not actor
+    if not actor and raceKnown then
+        local own = ActorFor(RaceFile(card.race), mySex)
+        if LoadUnit(own, "player", card.race ~= myRace and card.race or nil) then actor = own end
+    end
+    if not actor then
         dressed, shownReal = nil, false
         if hasCard then
             ShowModel(false, name .. "'s model shows when they are nearby.\n\nTarget them or group up, then open their profile again.")
@@ -189,7 +311,8 @@ local function Dress(card, name, hasCard)
         end
         return
     end
-    dressed, shownReal = signature, false
+    model, dressed, shownReal = actor, signature, false
+    ResetScene()
     Call(model, "Undress")
     for _, slot in ipairs(DRESS_ORDER) do
         local look = card.looks and card.looks[slot]
@@ -203,8 +326,8 @@ local function Dress(card, name, hasCard)
     end
 
     local hint
-    if (card.sex == 2 or card.sex == 3) and card.sex ~= mySex then
-        hint = "Shown on a " .. (mySex == 3 and "female" or "male") .. " body until they're nearby"
+    if waitingForBody then
+        hint = "Target a nearby " .. (wanted == 3 and "female" or "male") .. " player for a matching body"
     end
     ShowModel(true, nil, hint)
 end
@@ -624,9 +747,8 @@ local function Build()
     -- dressing room: left-drag turns, the wheel zooms, right-drag pans, and hovering
     -- shows the dressing room's buttons (zoom, turn, reset view). Its actors can be
     -- drawn as another race (SetModelByUnit's customRaceID).
-    local ok, sceneFrame = pcall(CreateFrame, "ModelScene", nil, doll, "PanningModelSceneMixinTemplate")
-    if ok and sceneFrame and sceneFrame.TransitionToModelSceneID and sceneFrame.GetPlayerActor then
-        scene = sceneFrame
+    if EnsureScene() then
+        scene:SetParent(doll)
         scene:SetPoint("TOPLEFT", doll, "TOPLEFT", PAD + SLOT + 8, -PAD)
         scene:SetPoint("BOTTOMRIGHT", doll, "TOPRIGHT", -(PAD + SLOT + 8), -PAD - dollH)
         scene.normalIntensity, scene.highlightIntensity = 0.75, 1.2 -- as the dressing room
@@ -756,6 +878,9 @@ end
 ns.Members.OnChange(function() ProfileUI.Refresh() end)
 ns.Feed.OnChange(function() ProfileUI.Refresh() end)
 ns.Stats.OnChange(function() ProfileUI.Refresh() end)
+ns.On("UPDATE_MOUSEOVER_UNIT", function() PrepareBodies("mouseover") end)
+ns.On("PLAYER_TARGET_CHANGED", function() PrepareBodies("target") end)
+ns.On("NAME_PLATE_UNIT_ADDED", PrepareBodies)
 -- An item the game had to fetch has arrived: its quality colour can be drawn now.
 ns.On("GET_ITEM_INFO_RECEIVED", function()
     if not frame or not frame:IsVisible() or not current then return end

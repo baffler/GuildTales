@@ -84,7 +84,6 @@ local function ShowReport(text)
     if not window then
         window = CreateFrame("Frame", "GuildTalesProbeFrame", UIParent)
         window:SetSize(520, 420)
-        window:SetPoint("CENTER")
         window:SetFrameStrata("DIALOG")
         window:EnableMouse(true)
         local bg = window:CreateTexture(nil, "BACKGROUND")
@@ -116,6 +115,8 @@ local function ShowReport(text)
         window.box = box
         tinsert(UISpecialFrames, "GuildTalesProbeFrame")
     end
+    window:ClearAllPoints()
+    window:SetPoint("CENTER")
     window.box:SetText(text)
     window:Show()
     window.box:SetFocus()
@@ -508,13 +509,12 @@ function Probe.Run()
 end
 
 ---------------------------------------------------------------------------
--- /gt probe models: actually try to draw a race other than yours, wearing your gear,
--- by every route this client might have, and report what each route really loaded.
--- Each panel is labelled; the report says which model file each one ended up with.
+-- /gt probe models: compare bringing in a Human model by file with dressing a
+-- visible player as a Human. A successful TryOn doesn't guarantee visible armour.
 ---------------------------------------------------------------------------
 
--- Naked character bodies as creature displays (Human male 49 ... Tauren female 60).
-local BODY_DISPLAY = { [1] = 49, [2] = 51, [3] = 53, [4] = 55, [5] = 57, [6] = 59 }
+-- Human character files observed in the build 71037 model probe, keyed by UnitSex.
+local HUMAN_FILE = { [2] = 1011653, [3] = 1000764 }
 
 local modelWindow
 
@@ -550,21 +550,20 @@ end
 function Probe.Models()
     local out = {}
     local function add(line) out[#out + 1] = line end
-    local myRace = UnitRace and select(3, UnitRace("player"))
-    local mySex = UnitSex and UnitSex("player")
-    local otherRace = (myRace == 1) and 2 or 1
-    local sex01 = (mySex == 3) and 1 or 0
+    local mySex = UnitSex("player")
+    local wanted = mySex == 3 and 2 or 3
+    local file = HUMAN_FILE[wanted]
+    local gender = wanted == 2 and "male" or "female"
     local item, itemSlot = SampleItem()
-
     add("Guild Tales " .. ns.VERSION .. " model probe")
     if GetBuildInfo then add("client " .. Safe((GetBuildInfo())) .. " build " .. Safe(select(2, GetBuildInfo()))) end
-    add("my race " .. Safe(myRace) .. " sex " .. Safe(mySex) .. "  trying race " .. otherRace .. " sex " .. sex01)
-    add("item tried on: " .. (item and (itemSlot .. " " .. (item:match("|H([^|]+)|h") or "?")) or "none equipped"))
+    add("Looking for a " .. gender .. " Human (file " .. file .. ") wearing your item.")
+    add("Item: " .. (item and (itemSlot .. " " .. (item:match("|H([^|]+)|h") or "?")) or "none equipped"))
 
     if not modelWindow then
         modelWindow = CreateFrame("Frame", "GuildTalesModelProbeFrame", UIParent)
-        modelWindow:SetSize(1132, 330)
-        modelWindow:SetPoint("CENTER")
+        modelWindow:SetSize(968, 330)
+        modelWindow:SetPoint("TOP", 0, -5)
         modelWindow:SetFrameStrata("DIALOG")
         modelWindow:EnableMouse(true)
         local bg = modelWindow:CreateTexture(nil, "BACKGROUND")
@@ -574,174 +573,86 @@ function Probe.Models()
         title:SetPoint("TOPLEFT", 12, -10)
         title:SetText("Guild Tales model probe - Escape to close")
         tinsert(UISpecialFrames, "GuildTalesModelProbeFrame")
+        modelWindow.models = {}
     end
-    if modelWindow.panels then
-        for _, p in ipairs(modelWindow.panels) do p:Hide() end
-    end
-    modelWindow.panels = {}
+    modelWindow.run = out
     modelWindow:Show()
 
-    local checks = {}
-
-    -- A: the classic dressing room, told to change race.
-    do
-        local holder = Panel(modelWindow, 1, "A: DressUpModel + SetCustomRace")
-        modelWindow.panels[#modelWindow.panels + 1] = holder
-        local ok, m = pcall(CreateFrame, "DressUpModel", nil, holder)
-        if ok and m then
-            m:SetPoint("TOPLEFT", 0, 0)
-            m:SetPoint("BOTTOMRIGHT", 0, 20)
-            pcall(m.SetUnit, m, "player")
-            local before = FileID(m)
-            local result = "SetCustomRace missing"
-            if m.SetCustomRace then
-                local okRace, err = pcall(m.SetCustomRace, m, otherRace, sex01)
-                result = okRace and "accepted" or ("error " .. Safe(err))
+    local results = {}
+    local function Load(i, label, method, ...)
+        local m = modelWindow.models[i]
+        if not m then
+            local holder = Panel(modelWindow, i, label)
+            if i == 1 then
+                m = CreateFrame("DressUpModel", nil, holder)
+                m:SetPoint("TOPLEFT")
+                m:SetPoint("BOTTOMRIGHT", 0, 32)
+            else
+                local scene = CreateFrame("ModelScene", nil, holder)
+                scene:SetPoint("TOPLEFT")
+                scene:SetPoint("BOTTOMRIGHT", 0, 32)
+                scene:SetCameraPosition(4, 0, 1.1)
+                scene:SetCameraOrientationByYawPitchRoll(math.pi, 0, 0)
+                scene:SetCameraFieldOfView(0.6)
+                m = scene:CreateActor()
             end
-            if m.Undress then pcall(m.Undress, m) end
-            if item and m.TryOn then pcall(m.TryOn, m, item) end
-            checks[#checks + 1] = function()
-                add("A DressUpModel: SetCustomRace " .. result .. "; file before " .. before .. ", after " .. FileID(m))
-            end
-        else
-            add("A DressUpModel: could not create")
+            modelWindow.models[i] = m
         end
+        if m.ClearModel then pcall(m.ClearModel, m) end
+        if not method then results[i] = "no visible player target" return end
+        local ok, res = pcall(m[method], m, ...)
+        results[i] = method .. " " .. Safe(res)
+        if not ok or res == false then return end
+        return m
     end
 
-    -- B: a model-scene actor built from you, then told to change race.
-    do
-        local holder = Panel(modelWindow, 2, "B: ModelScene actor + SetCustomRace")
-        modelWindow.panels[#modelWindow.panels + 1] = holder
-        local ok, scene = pcall(CreateFrame, "ModelScene", nil, holder)
-        local actor = ok and scene and scene.CreateActor and select(2, pcall(scene.CreateActor, scene))
-        if type(actor) == "table" then
-            scene:SetPoint("TOPLEFT", 0, 0)
-            scene:SetPoint("BOTTOMRIGHT", 0, 20)
-            pcall(scene.SetCameraPosition, scene, 4, 0, 1.1)
-            pcall(scene.SetCameraOrientationByYawPitchRoll, scene, math.pi, 0, 0)
-            pcall(scene.SetCameraFieldOfView, scene, 0.6)
-            local okUnit, errUnit = false, "SetModelByUnit missing"
-            if actor.SetModelByUnit then okUnit, errUnit = pcall(actor.SetModelByUnit, actor, "player") end
-            local before = FileID(actor)
-            local result = "SetCustomRace missing"
-            if actor.SetCustomRace then
-                local okRace, err = pcall(actor.SetCustomRace, actor, otherRace, sex01)
-                result = okRace and "accepted" or ("error " .. Safe(err))
-            end
-            if actor.Undress then pcall(actor.Undress, actor) end
-            if item and actor.TryOn then pcall(actor.TryOn, actor, item) end
-            checks[#checks + 1] = function()
-                add("B ModelSceneActor: SetModelByUnit " .. (okUnit and "ok" or Safe(errUnit))
-                    .. "; SetCustomRace " .. result .. "; file before " .. before .. ", after " .. FileID(actor)
-                    .. "; TryOn " .. (actor.TryOn and "present" or "missing"))
-            end
-        else
-            add("B ModelSceneActor: could not create")
-        end
+    local a = Load(1, "A: player then file\nDressUpModel", "SetUnit", "player")
+    local b = Load(2, "B: player then file\nActor", "SetModelByUnit", "player", false, true, false, true, false, 1)
+    Load(3, "C: file alone\nActor", "SetModelByFileID", file)
+    Load(4, "D: your gender\nHuman", "SetModelByUnit", "player", false, true, false, true, false, 1)
+    local ok, target = pcall(function()
+        return UnitIsPlayer("target") and UnitIsVisible("target")
+            and not (C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret and C_Secrets.ShouldUnitIdentityBeSecret("target"))
+    end)
+    local method = ok and not ns.IsSecret(target) and target and "SetModelByUnit" or nil
+    if method then
+        add("Target race " .. Safe(select(3, UnitRace("target"))) .. ", sex " .. Safe(UnitSex("target")))
+    else
+        add("For E and F, target a nearby " .. gender .. " player of another race and run again.")
     end
+    Load(5, "E: target\nOriginal race", method, "target")
+    Load(6, "F: target\nAs Human", method, "target", false, true, false, true, false, 1)
 
-    -- C: the other race's bare body as a creature display, then try gear on it.
-    do
-        local display = BODY_DISPLAY[otherRace] + sex01
-        local holder = Panel(modelWindow, 3, "C: display " .. display .. " + TryOn")
-        modelWindow.panels[#modelWindow.panels + 1] = holder
-        local ok, m = pcall(CreateFrame, "DressUpModel", nil, holder)
-        if ok and m and m.SetDisplayInfo then
-            m:SetPoint("TOPLEFT", 0, 0)
-            m:SetPoint("BOTTOMRIGHT", 0, 20)
-            local okShow, errShow = pcall(m.SetDisplayInfo, m, display)
-            local okTry, errTry = false, "no item"
-            if item and m.TryOn then okTry, errTry = pcall(m.TryOn, m, item) end
-            checks[#checks + 1] = function()
-                add("C SetDisplayInfo(" .. display .. "): " .. (okShow and "ok" or Safe(errShow))
-                    .. "; file " .. FileID(m) .. "; TryOn " .. (okTry and "accepted" or Safe(errTry)))
-            end
-        else
-            add("C SetDisplayInfo: missing")
-        end
-    end
-
-    -- D: a model-scene actor built from you with the race passed straight to SetModelByUnit
-    -- (argument 7, customRaceID, added in retail 11.2.5), then your item put on afresh.
-    do
-        local holder = Panel(modelWindow, 4, "D: SetModelByUnit(customRaceID " .. otherRace .. ")")
-        modelWindow.panels[#modelWindow.panels + 1] = holder
-        local ok, scene = pcall(CreateFrame, "ModelScene", nil, holder)
-        local actor = ok and scene and scene.CreateActor and select(2, pcall(scene.CreateActor, scene))
-        if type(actor) == "table" and actor.SetModelByUnit then
-            scene:SetPoint("TOPLEFT", 0, 0)
-            scene:SetPoint("BOTTOMRIGHT", 0, 20)
-            pcall(scene.SetCameraPosition, scene, 4, 0, 1.1)
-            pcall(scene.SetCameraOrientationByYawPitchRoll, scene, math.pi, 0, 0)
-            pcall(scene.SetCameraFieldOfView, scene, 0.6)
-            local okUnit, res = pcall(actor.SetModelByUnit, actor, "player", false, true, false, true, false, otherRace)
-            local unitResult = okUnit and ("returned " .. Safe(res)) or ("error " .. Safe(res))
-            local dressResult = "no item"
-            if item then
-                if actor.Undress then pcall(actor.Undress, actor) end
-                if actor.TryOn then
-                    local okTry, errTry = pcall(actor.TryOn, actor, item)
-                    dressResult = okTry and "TryOn accepted" or ("TryOn error " .. Safe(errTry))
+    -- Let the player's camera and skin load before changing the file. Dress all
+    -- six after the second load so a slow model can't discard the item on arrival.
+    C_Timer.After(0.5, function()
+        if modelWindow.run ~= out then return end
+        if a then results[1] = "SetModel " .. Safe(select(2, pcall(a.SetModel, a, file))) end
+        if b then results[2] = "SetModelByFileID " .. Safe(select(2, pcall(b.SetModelByFileID, b, file))) end
+    end)
+    C_Timer.After(1, function()
+        if modelWindow.run ~= out then return end
+        for i, m in ipairs(modelWindow.models) do
+            if i <= 4 or method then
+                pcall(m.Undress, m)
+                if item then
+                    local tried, reason = pcall(m.TryOn, m, item)
+                    results[i] = results[i] .. (tried and ", TryOn " or ", error ") .. Safe(reason)
                 end
             end
-            checks[#checks + 1] = function()
-                add("D SetModelByUnit(player, ..., " .. otherRace .. "): " .. unitResult .. "; file " .. FileID(actor)
-                    .. " (yours is 7478494 on A); " .. dressResult)
-            end
-        else
-            add("D: ModelScene actor or SetModelByUnit missing")
         end
-    end
-
-    -- E, F: an undressed NPC body of a set race and sex (creature displays whose NPC
-    -- appearance has no items, from Forever's own display tables: 139629-139656 is
-    -- one per race and sex), then your item. G: race 95 has no bare body, so an NPC
-    -- of that race with 3 items, undressed first. If gear goes onto these, any race
-    -- and sex can be drawn.
-    for i, test in ipairs({ { 139629, "Human male" }, { 139647, "Orc male" }, { 147923, "race 95 male, undressed" } }) do
-        local display, label = test[1], test[2]
-        local letter = ({ "E", "F", "G" })[i]
-        local holder = Panel(modelWindow, 4 + i, letter .. ": NPC body " .. display .. "\n" .. label)
-        modelWindow.panels[#modelWindow.panels + 1] = holder
-        local ok, scene = pcall(CreateFrame, "ModelScene", nil, holder)
-        local actor = ok and scene and scene.CreateActor and select(2, pcall(scene.CreateActor, scene))
-        if type(actor) == "table" and actor.SetModelByCreatureDisplayID then
-            scene:SetPoint("TOPLEFT", 0, 0)
-            scene:SetPoint("BOTTOMRIGHT", 0, 30)
-            pcall(scene.SetCameraPosition, scene, 4, 0, 1.1)
-            pcall(scene.SetCameraOrientationByYawPitchRoll, scene, math.pi, 0, 0)
-            pcall(scene.SetCameraFieldOfView, scene, 0.6)
-            local okSet, res = pcall(actor.SetModelByCreatureDisplayID, actor, display, false)
-            local setResult = okSet and ("returned " .. Safe(res)) or ("error " .. Safe(res))
-            local dressResult = "no item"
-            if actor.Undress then pcall(actor.Undress, actor) end
-            if item and actor.TryOn then
-                local okTry, errTry = pcall(actor.TryOn, actor, item)
-                dressResult = okTry and ("TryOn returned " .. Safe(errTry)) or ("TryOn error " .. Safe(errTry))
-            end
-            checks[#checks + 1] = function()
-                add(letter .. " SetModelByCreatureDisplayID(" .. display .. ", " .. label .. "): " .. setResult
-                    .. "; file " .. FileID(actor) .. "; " .. dressResult)
-            end
-        else
-            add(letter .. ": ModelScene actor or SetModelByCreatureDisplayID missing")
+    end)
+    C_Timer.After(2, function()
+        if modelWindow.run ~= out or not modelWindow:IsShown() then return end
+        for i, m in ipairs(modelWindow.models) do
+            add(string.char(64 + i) .. ": file " .. FileID(m) .. ", " .. results[i])
         end
-    end
-
-    -- Models load a moment later; read what each one really ended up with then.
-    C_Timer.After(1.5, function()
-        for _, check in ipairs(checks) do pcall(check) end
-        add("")
-        add("Now look at the seven panels: which show the other race, and which show your item?")
-        add("E, F, G: is the body textured (skin, face, hair), is your item on it, and is G's own gear gone?")
+        add("D is the baseline. Check skin, hair and chest armour, especially on A, B and F.")
         local text = table.concat(out, "\n")
         Save("models", text)
         ShowReport(text)
-        if modelWindow then
-            -- Keep the panels visible beside the report.
-            modelWindow:ClearAllPoints()
-            modelWindow:SetPoint("BOTTOM", UIParent, "CENTER", 0, 220)
-        end
+        window:ClearAllPoints()
+        window:SetPoint("TOP", modelWindow, "BOTTOM", 0, -4)
         ns.Print("model probe done. /reload afterwards so the report is saved to disk.")
     end)
 end

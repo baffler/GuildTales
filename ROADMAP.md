@@ -279,7 +279,9 @@ Releasing Guild Tales beyond Pagle Fishing Co: on GitHub, then CurseForge and Wa
 - [ ] **Finish the open in-game tests:**
   - [ ] Crew model when you target another member
   - [x] Crew model of a member of another race (offline): their race and gear on your body
-  - [ ] "Shown on a female/male body until they're nearby" line under the weapon slots, for a member of the other sex
+  - [x] On build 71346, `/gt probe models` panel F showed a male Human wearing the test item, using a male Night Elf target.
+  - [ ] After a reload with nobody around, the hint under the model suggests targeting a player of the right gender. The preview updates when one appears.
+  - [x] Build 71346, after briefly targeting a male player and clearing the target, the profiles still showed the correct genders after 20 seconds and the hint stayed hidden.
   - [ ] Model swaps to the member's real one when they come near, and stays after they leave
   - [ ] Crew model in the dressing room scene: framing per race, left-drag turns, wheel zooms,
         right-drag pans, hover buttons (zoom, turn, reset view), no leftover model when switching races
@@ -307,11 +309,19 @@ Releasing Guild Tales beyond Pagle Fishing Co: on GitHub, then CurseForge and Wa
 - [x] **Real models for other races** (built: the Crew model is now a ModelScene actor).
   Probe result (build 71037): **works** through `ModelSceneActor:SetModelByUnit("player", ..., customRaceID)`
   (7th argument, added in retail 11.2.5; the in-game shop uses it). Panel D drew a Human wearing the tried-on
-  item. Limits: the body keeps *your* sex (no API changes sex) and gets default face and hair.
+  item. The body keeps the source unit's sex. Face and hair can differ from the member's.
   Dead ends: `SetCustomRace` is gone from both model types, and a bare race body by display ID
   (`SetDisplayInfo(50)`) comes out untextured. Undressed NPC bodies (Forever displays 139629-139656, one
   per race and sex) load fully textured in the right race and sex, but `TryOn` reports success and shows
   nothing: their skin is pre-baked, so armour can't be drawn on. `Undress` doesn't strip an NPC's own gear.
+- [x] **Match the gender on offline profiles.** On build 71346 the same race override worked with
+  another player as the source. In `/gt probe models`, D used the viewer and gave Human female
+  (1000764). E used the target and gave Night Elf male (974343). F used that target with race 1
+  and gave Human male (1011653), including the chest piece. Loading the file after the player in A
+  distorted the head. Humans, Night Elves and Skyborne share the same `player` actor in scene
+  596, so reusing that actor can erase a previous model. The profile now keeps five separate
+  actors for the opposite sex, one for each race on your side. They last until logout or a UI
+  reload. A visible member still takes priority over a preview.
 - [ ] **Portrait booth:** a button that photographs your own character on a plain background with
   `Screenshot()` (available; the client saves jpeg at quality 3 by default) and records where the model sat,
   so the companion app can crop it and share a true portrait (face, hair, transmog) with the guild.

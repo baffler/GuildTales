@@ -37,9 +37,11 @@ sense for a smaller guild like ours.
   zone, note or profession, with filters for class, online, near your level and who runs
   the addon. Alts can be listed under their main. The guild's crest, message of the day
   and links sit at the top.
-- **Profiles.** A member's gear, a 3D model of their race dressed in it, their
-  professions, trophies and latest tales. When the member is near you, the model becomes
-  their real one.
+- **Profiles.** A member's gear, a 3D preview, their professions, trophies and latest
+  tales. The preview shows their gear on a model of their race and gender. If you see
+  a prompt under the model, target any nearby player of the indicated gender.
+  Guild Tales can reuse that body until you log out or reload. Face and hair may
+  differ until the member is nearby and the game can show their real character.
 - **Crafting.** The guild's professions ranked by skill, every recipe the guild knows and
   who can make it, online members first. Click a recipe to whisper a crafter.
 - **Item tooltips.** Hover an item a guildmate can make and its tooltip says
