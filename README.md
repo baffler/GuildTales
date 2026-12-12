@@ -8,6 +8,8 @@ Each member's addon notices its own character's moments and tells the rest of th
 over the guild's hidden addon channel. There is no server, account or website involved:
 everything stays between members of your guild who run the addon.
 
+[What's new in Guild Tales](CHANGELOG.md)
+
 ## Made for one guild
 
 Guild Tales was made for **Pagle Fishing Co**, a small guild on the US servers
