@@ -12,7 +12,8 @@
 -- one "While you were away" summary instead of alerts: a toast, and a panel at the top
 -- of the Daily Catch until you close it. They also go quietly in the lists, under a
 -- "While you were away" heading of their own: level-ups on the Feed tab (one card each,
--- "38 to 40"), the rest on the Guild tab.
+-- "38 to 40"), the rest on the Guild tab. The panel leaves the level-ups out, since the
+-- Feed tab under it already shows them; it is there for the rest, a tab away.
 local ADDON, ns = ...
 
 local Lookout = {}
@@ -26,9 +27,11 @@ local ANNOUNCE_DELAY = 4   -- the toast waits a moment for the login rush to pas
 local MAX_EACH = 80        -- entries kept of each kind
 local ICON = "Interface\\Icons\\INV_Misc_Spyglass_02"
 
--- The summary's parts, in the order shown.
+-- The summary's parts, in the order shown. `feed` marks a part the Feed tab already
+-- lists under its "While you were away" heading: the toast counts it, the panel leaves
+-- it out.
 local PARTS = {
-    { kind = "level", title = "Levelled up", one = "level-up", many = "level-ups" },
+    { kind = "level", title = "Levelled up", one = "level-up", many = "level-ups", feed = true },
     { kind = "join", title = "Joined", one = "new member", many = "new members" },
     { kind = "leave", title = "Left", one = "left", many = "left" },
     { kind = "rank", title = "Changed rank", one = "rank change", many = "rank changes" },
@@ -161,7 +164,7 @@ end
 
 -- The summary to show, or nil when there is none: it was closed, is a day old, is
 -- another guild's, is switched off, or holds nothing the settings let through.
---   { since =, total =, parts = { { kind =, title =, one =, many =, items = { "text", ... } }, ... } }
+--   { since =, total =, parts = { { kind =, title =, one =, many =, feed =, items = { "text", ... } }, ... } }
 function Lookout.Away()
     local record = ns.db and ns.db.away
     if type(record) ~= "table" or record.dismissed or not ns.settings.awaySummary then return nil end
@@ -175,7 +178,7 @@ function Lookout.Away()
             if text then items[#items + 1] = text end
         end
         if #items > 0 then
-            summary.parts[#summary.parts + 1] = { kind = part.kind, title = part.title, one = part.one, many = part.many, items = items }
+            summary.parts[#summary.parts + 1] = { kind = part.kind, title = part.title, one = part.one, many = part.many, feed = part.feed, items = items }
             summary.total = summary.total + #items
         end
     end

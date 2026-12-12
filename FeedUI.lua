@@ -4,7 +4,8 @@
 -- promotions, returns) in the same rows. The tale
 -- rows are shared with the Guild Tales tab on the Guild & Communities window. After a
 -- login where the roster had changed, a "While you were away" panel sits above the
--- list until it is closed (Lookout.lua gathers what goes in it).
+-- list until it is closed (Lookout.lua gathers what goes in it). It sums up the guild
+-- news; level-ups from that time are in the Feed tab's list, under their own heading.
 local ADDON, ns = ...
 
 local FeedUI = {}
@@ -16,7 +17,7 @@ local ROW_H = 44
 local DAY_H = 30    -- a day's heading in the list
 local AWAY_HEAD_H = 30  -- the away panel's title row
 local AWAY_LINE_H = 18  -- one kind of change in the away panel
-local AWAY_LINES = 5
+local AWAY_LINES = 4    -- joined, left, changed rank, back: level-ups are in the list instead
 local AWAY_INLINE = 6   -- names on a line before "and 4 more"; the tooltip has them all
 local AWAY_TIP = 30     -- and the most a tooltip lists
 
@@ -421,7 +422,13 @@ end
 local function FillAway()
     local panel = view.away
     local summary = ns.Lookout.Away()
-    if not summary then
+    -- Level-ups stay out: the Feed tab lists them under a heading of their own. The
+    -- panel is for the changes that are otherwise a click away, on the Guild tab.
+    local parts = {}
+    for _, part in ipairs(summary and summary.parts or {}) do
+        if not part.feed then parts[#parts + 1] = part end
+    end
+    if #parts == 0 then
         panel:Hide()
         view.card:SetPoint("TOPLEFT", view.strip, "BOTTOMLEFT", 0, -40)
         return
@@ -434,10 +441,10 @@ local function FillAway()
     end
     panel.title:SetText("While you were away" .. since)
 
-    local shown = math.min(#summary.parts, AWAY_LINES)
+    local shown = math.min(#parts, AWAY_LINES)
     for i = 1, AWAY_LINES do
         local line = panel.lines[i]
-        local part = i <= shown and summary.parts[i] or nil
+        local part = i <= shown and parts[i] or nil
         line.part = part
         line:SetShown(part ~= nil)
         if part then
