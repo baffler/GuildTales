@@ -253,10 +253,11 @@ local function Gather(events, today)
     return upcoming
 end
 
-local function EmptyText(year, month)
+local function EmptyText(year, month, ready)
     if not Events.Supported() then return "This game client has no calendar that addons can read." end
     if not ns.InGuild() then return "Join a guild to see its events." end
-    if not Events.Ready() then return "Asking the game for its calendar..." end
+    if Events.Waiting() then return "Asking the game for its calendar..." end
+    if not ready then return "The game's calendar isn't available yet. Reopen Events to try again." end
     return "No guild events in " .. Events.MonthName(month) .. " " .. year .. ".\n\n"
         .. "Events made for the guild in the game's calendar show up here."
 end
@@ -280,12 +281,12 @@ function EventsUI.Refresh(toStart)
     Dim(view.back, turned <= -Events.MONTHS_BACK)
     Dim(view.ahead, turned >= Events.MONTHS_AHEAD)
 
-    local events = Events.Month(year, month)
+    local events, ready = Events.Month(year, month, toStart)
     local upcoming = Gather(events, today)
     Events.Want(events, toStart) -- their descriptions; each one that comes in refreshes the page
-    list:SetEmptyText(EmptyText(year, month))
+    list:SetEmptyText(EmptyText(year, month, ready))
     if toStart then startOwed = true end
-    if startOwed and (#items > 0 or Events.Ready()) then
+    if startOwed and (#items > 0 or ready) then
         startOwed = false
         list.offset = upcoming and (upcoming - 1) or 0
     end

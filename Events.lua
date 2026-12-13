@@ -8,7 +8,7 @@
 --
 -- The calendar is read a month at a time, by day, the way the game's calendar window
 -- does it. The game counts months from whichever one its calendar is showing, so every
--- read works that out afresh and never moves the calendar itself.
+-- read works that out afresh and leaves the month the player chose alone.
 local ADDON, ns = ...
 
 local Events = {}
@@ -20,8 +20,8 @@ local GUILD_KINDS = { GUILD_EVENT = "event", GUILD_ANNOUNCEMENT = "announcement"
 Events.MONTHS_BACK = 1   -- how far the page can turn back from this month
 Events.MONTHS_AHEAD = 12 -- and ahead: the game takes events up to a year out
 
-local REQUEST_EVERY = 30 -- seconds between two requests for the calendar
-local ANSWER_WAIT = 10   -- and how long an answer is waited for
+local REQUEST_EVERY = 30 -- seconds between requests once the calendar has arrived
+local ANSWER_WAIT = 5    -- retry an unanswered request once after this long
 
 -- What an event is for (Enum.CalendarEventType), and a picture for each.
 local TYPES = {
@@ -55,7 +55,7 @@ local MONTHS = {
 local months = {}    -- ["2026-12"] = the last good read of that month
 local stale = {}     -- ["2026-12"] = true once the game says the calendar changed
 local listeners = {}
-local received = false -- the game has sent its calendar at least once this session
+local calendarState -- "waiting", "ready", or nil before a request or after a timeout
 local lastRequest
 
 ---------------------------------------------------------------------------
@@ -187,44 +187,29 @@ local function Key(year, month)
     return year .. "-" .. month
 end
 
--- The guild's events in a month, earliest first. A month that can't be read just now
--- keeps what it last showed. The list is shared: don't change it.
-function Events.Month(year, month)
-    if not Events.Supported() or not ns.InGuild() then return {} end
+function Events.Ready()
+    return calendarState == "ready"
+end
+
+function Events.Waiting()
+    return calendarState == "waiting"
+end
+
+-- Reread the days on each visit, even if the game hasn't announced a change.
+-- Return the last good list and whether we can trust an empty result.
+function Events.Month(year, month, again)
+    if not Events.Supported() or not ns.InGuild() then return {}, false end
     local key = Key(year, month)
-    if not months[key] or stale[key] then
+    if again or not months[key] or stale[key] then
         local list = Read(year, month)
-        if list then
+        if list and (Events.Ready() or #list > 0) then
             months[key] = list
             stale[key] = nil
+        else
+            stale[key] = true
         end
     end
-    return months[key] or {}
-end
-
--- False while the game's calendar is still on its way this session: an empty month
--- then may only mean "not here yet". A request that goes unanswered for ANSWER_WAIT
--- seconds counts as answered, so the page never waits for good.
-function Events.Ready()
-    if received then return true end
-    return lastRequest ~= nil and (GetTime and GetTime() or 0) - lastRequest >= ANSWER_WAIT
-end
-
-local Notify
-
--- Asks the game for the calendar. It answers with an event; nothing comes back here.
-function Events.Request(force)
-    local open = ns.Resolve("C_Calendar.OpenCalendar")
-    if not open or not ns.InGuild() then return end
-    local now = GetTime and GetTime() or 0
-    if not force and lastRequest and now - lastRequest < REQUEST_EVERY then return end
-    lastRequest = now
-    pcall(open)
-    if not received then
-        ns.After(ANSWER_WAIT + 0.5, function()
-            if not received then Notify() end
-        end)
-    end
+    return months[key] or {}, Events.Ready() and not stale[key]
 end
 
 ---------------------------------------------------------------------------
@@ -329,7 +314,7 @@ function Events.OnChange(fn)
 end
 
 local pending = false
-function Notify()
+local function Notify()
     pending = false
     for i = 1, #listeners do
         local ok, err = pcall(listeners[i])
@@ -348,6 +333,64 @@ end
 local function Changed()
     for key in pairs(months) do stale[key] = true end
     NotifySoon()
+end
+
+---------------------------------------------------------------------------
+-- Asking for the calendar
+---------------------------------------------------------------------------
+
+local function Uptime()
+    return GetTime and GetTime() or 0
+end
+
+local function Blocked()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    local window = CalendarFrame
+    return type(window) == "table" and window.IsShown ~= nil and window:IsShown() and true or false
+end
+
+-- Before the window has ever opened, month zero can still be the game's earliest
+-- date. Give it the same starting month as the window, without moving a live view.
+local function InitMonth()
+    if Blocked() or not C_Calendar.GetMinDate or not C_Calendar.SetAbsMonth then return end
+    local first, shown = C_Calendar.GetMinDate(), C_Calendar.GetMonthInfo(0)
+    if first and shown and Plain(shown.year, "number") and Plain(shown.month, "number")
+        and shown.year == first.year and shown.month == first.month then
+        local now = Events.Now()
+        C_Calendar.SetAbsMonth(now.month, now.year)
+    end
+end
+
+-- A request made during login can go unanswered. Give it one more try, then
+-- let the player retry by reopening Events. A late answer still counts.
+local function Ask(open, retry)
+    pcall(InitMonth)
+    local sent = Uptime()
+    lastRequest, calendarState = sent, "waiting"
+    pcall(open)
+    ns.After(ANSWER_WAIT, function()
+        if lastRequest ~= sent then return end
+        if Events.Ready() then
+            if next(stale) then NotifySoon() end -- an update preceded a failed read
+            return
+        end
+        if retry or not ns.InGuild() then
+            calendarState = nil
+        else
+            Ask(open, true)
+        end
+        Changed() -- the days may now be readable even without an update
+    end)
+end
+
+function Events.Request(force)
+    local open = ns.Resolve("C_Calendar.OpenCalendar")
+    if not open or not ns.InGuild() then return end
+    if not force then
+        if Events.Waiting() then return end
+        if Events.Ready() and lastRequest and Uptime() - lastRequest < REQUEST_EVERY then return end
+    end
+    Ask(open, false)
 end
 
 ---------------------------------------------------------------------------
@@ -379,10 +422,6 @@ local pumpSet = false
 local spanStart, spanCount = 0, 0
 local fetched, missed = 0, 0
 
-local function Uptime()
-    return GetTime and GetTime() or 0
-end
-
 -- The id alone would do, but a client that gives every event the same one would then
 -- give them all the same description.
 local function DetailKey(event)
@@ -394,12 +433,6 @@ end
 function Events.Description(event)
     local entry = details[DetailKey(event)]
     return entry and entry.description or nil
-end
-
-local function Blocked()
-    if InCombatLockdown and InCombatLockdown() then return true end
-    local window = CalendarFrame
-    return type(window) == "table" and window.IsShown ~= nil and window:IsShown() and true or false
 end
 
 local Pump
@@ -514,7 +547,7 @@ function Events.Debug()
         if entry.description then described = described + 1 end
     end
     return {
-        supported = Events.Supported(), received = received, months = held, lastRequest = lastRequest,
+        supported = Events.Supported(), received = Events.Ready(), months = held, lastRequest = lastRequest,
         fetched = fetched, missed = missed, described = described, queued = #queue, fetching = fetching ~= nil,
     }
 end
@@ -522,7 +555,7 @@ end
 function Events.Start()
     if not Events.Supported() then return end
     ns.On("CALENDAR_UPDATE_EVENT_LIST", function()
-        received = true
+        calendarState = "ready"
         StaleDetails()
         Changed()
     end)
@@ -538,9 +571,11 @@ function Events.Start()
     ns.On("CALENDAR_UPDATE_INVITE_LIST", Changed)
     ns.On("CALENDAR_OPEN_EVENT", Opened)
     -- Joining or leaving a guild changes whose events these are.
-    ns.On("PLAYER_GUILD_UPDATE", function()
+    ns.On("PLAYER_GUILD_UPDATE", function(unit)
+        if ns.IsSecret(unit) or (unit and unit ~= "player") then return end
         wipe(months)
         wipe(stale)
+        if not ns.InGuild() then calendarState, lastRequest = nil, nil end
         Events.Request()
         Changed()
     end)

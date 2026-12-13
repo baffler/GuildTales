@@ -1,7 +1,7 @@
 -- Guild Tales: shared setup. Everything else hangs off `ns`.
 local ADDON, ns = ...
 
-ns.VERSION = "0.8.1"
+ns.VERSION = "0.8.2"
 ns.PREFIX = "GuildTales" -- addon-message prefix (16 characters at most)
 -- The addon's own icon: windows, the minimap button, the guild window's tab, tooltip
 -- lines. GuildTales.toc names the same one for the game's addon list.

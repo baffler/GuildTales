@@ -1,5 +1,11 @@
 # Guild Tales changelog
 
+## v0.8.2
+
+- Fixed a bug that could leave **Events** empty until you opened the game's
+  calendar. Guild Tales now retries unanswered requests and checks for events
+  each time you open the tab.
+
 ## v0.8.1
 
 - Fixed the version number shown in Guild Tales and the game's AddOns list.
