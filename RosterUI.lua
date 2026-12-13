@@ -65,8 +65,9 @@ local SORT_ARROW = "Interface\\Buttons\\UI-SortArrow"
 local DOT = { [0] = { 0.25, 0.90, 0.35 }, [1] = { 1, 0.82, 0 }, [2] = { 0.90, 0.25, 0.25 } }
 
 local view, list
-local shown = {}       -- the members in the list, after the filters
-local under = {}       -- [member] = true for an alt listed right under its main
+local shown = {}        -- the members in the list, after the filters
+local under = {}        -- [member] = true for an alt listed right under its main
+local hasOnlineAlt = {} -- [main name] = true when a visible alt is online in the default sort
 local search = ""
 local classFilter      -- a class token, or nil for every class
 local onlineOnly = false
@@ -85,9 +86,11 @@ local function ByName(a, b) return a.key < b.key end
 
 -- Each column's natural order; clicking its heading again reverses it.
 local ORDER = {
-    -- The order the page opens in: who's on first, then by name.
+    -- The group takes its main's place. Sort it with online members if anyone is on.
     online = function(a, b)
-        if a.online ~= b.online then return a.online end
+        local x = a.online or hasOnlineAlt[a.name] == true
+        local y = b.online or hasOnlineAlt[b.name] == true
+        if x ~= y then return x end
         return ByName(a, b)
     end,
     name = ByName,
@@ -143,9 +146,11 @@ end
 -- Fills `shown` from the members; returns how many members there are in all.
 local function Gather()
     wipe(shown)
+    wipe(hasOnlineAlt)
     local all = ns.Members.List()
     local needle = search ~= "" and search:lower() or nil
     local mine, range = MyLevel(), ns.settings.nearLevels or 5
+    local sortGroupsByOnline = ns.settings.groupAlts and sortKey == "online" and not nearOnly
     for _, member in ipairs(all) do
         local keep = Matches(member, needle)
         if keep and classFilter and member.class ~= classFilter then keep = false end
@@ -155,7 +160,10 @@ local function Gather()
         if keep and nearOnly then
             keep = mine ~= nil and member.level ~= nil and math.abs(member.level - mine) <= range and not member.isMe
         end
-        if keep then shown[#shown + 1] = member end
+        if keep then
+            shown[#shown + 1] = member
+            if sortGroupsByOnline and member.main and member.online then hasOnlineAlt[member.main] = true end
+        end
     end
 
     local order = ORDER[sortKey] or ORDER.online

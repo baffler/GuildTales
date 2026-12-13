@@ -100,8 +100,11 @@ which windows are still to open.
 
 ### Alts
 
-The **Alts** button on the roster lists each alt right under its main. Guild Tales
-learns who is whose alt in two ways:
+The **Alts** button on the roster lists each alt right under its main. By default,
+if the main or any visible alt is online, the whole group appears with the online
+players. Online alts come first under the main.
+
+Guild Tales learns who is whose alt in two ways:
 
 - **With the addon:** pick **My main** in Settings (General). Each click picks the next
   of your characters in this guild; a character joins that list the first time it logs
