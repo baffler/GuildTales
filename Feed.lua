@@ -59,7 +59,10 @@ local BUNDLE_NAMES = 3  -- how many different items a bundle's line names
 local SETTLE_SECONDS = 10 -- alerts: a run of loot is over when this long passes without more
 
 -- Loot that is never worth a tale, whatever its quality, by how its name starts.
-local DULL_LOOT = { "Craftsman's Writ" }
+local DULL_LOOT = {
+    "Craftsman's Writ", -- "Craftsman's Writ: Mithril Spurs" and so on
+    "Sealed Journeyman's Writ", "Sealed Expert's Writ", "Sealed Artisan's Writ",
+}
 
 local byId = {}      -- [id] = tale, for every tale in the feed
 local listeners = {}

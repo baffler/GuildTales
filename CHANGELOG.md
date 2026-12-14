@@ -5,6 +5,8 @@
 - Fixed a bug that could leave **Events** empty until you opened the game's
   calendar. Guild Tales now retries unanswered requests and checks for events
   each time you open the tab.
+- Sealed Journeyman's, Expert's and Artisan's Writs no longer appear in
+  **Guild News**.
 
 ## v0.8.1
 

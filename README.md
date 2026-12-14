@@ -29,7 +29,8 @@ sense for a smaller guild like ours.
   guildmate loots three items, you'll see the newest one and **+2 more**. Both shortcuts
   work on that newest item. Click the row to pick from all three, then **Hide items**
   to fold the list back up.
-  Epics always get their own line, and Craftsman's Writs are left out.
+  Epics always get their own line, and Craftsman's Writs and Sealed
+  Writs are left out.
 - **Catch-up.** Log in and a guildmate who is online fills in the tales you missed, up to
   a week back.
 - **Toasts and chat alerts** for guildmates' tales, both optional.
